@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ios-simulator": {
+      "type": "stdio",
+      "command": "/bin/bash",
+      "args": ["./scripts/build.sh", "serve"],
+      "cwd": "."
+    }
+  }
+}

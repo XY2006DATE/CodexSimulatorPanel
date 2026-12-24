@@ -1,0 +1,4 @@
+interface:
+  display_name: "iOS 模拟器"
+  short_description: "在 Codex 对话侧栏打开本机 iOS 模拟器并测试界面交互"
+  default_prompt: "请用 $ios-simulator 在当前对话侧栏打开 iPhone 模拟器。"

@@ -1,0 +1,102 @@
+{
+  "name": "ios-simulator",
+  "version": "3.0.0",
+  "description": "Use a local iPhone or iPad simulator beside your conversation on macOS. Inspect, tap, scroll, rotate and capture the screen using Xcode's installed simulator runtime.",
+  "author": {
+    "name": "XY2006DATE",
+    "url": "https://github.com/XY2006DATE"
+  },
+  "homepage": "https://github.com/XY2006DATE/CodexSimulatorPanel",
+  "repository": "https://github.com/XY2006DATE/CodexSimulatorPanel",
+  "license": "MIT",
+  "keywords": ["ios", "ipados", "simulator", "swift", "xcode", "ui-testing"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "SimPanel",
+    "shortDescription": "Test local iOS interfaces",
+    "longDescription": "Open a local iPhone or iPad simulator in a desktop conversation. Use mouse or trackpad gestures, launch an installed app, rotate the device, operate hardware buttons or save a PNG. Requires a Mac, a full Xcode installation and an installed iOS runtime. Only local threads can reach the simulator. The panel supports one touch at a time. It uses version-sensitive Xcode interfaces. An optional external window can use macOS Accessibility to arrange windows. Screen content and device information are visible to the host, so use test data.",
+    "developerName": "XY2006DATE",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://github.com/XY2006DATE/CodexSimulatorPanel",
+    "supportURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/issues",
+    "privacyPolicyURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/blob/main/PRIVACY.md",
+    "termsOfServiceURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/blob/main/TERMS.md",
+    "defaultPrompt": [
+      "Show my available iOS simulators and their power states.",
+      "Open my iPhone simulator in the side panel.",
+      "Rotate the visible simulator to the right and save a screenshot."
+    ],
+    "brandColor": "#196DED",
+    "brandColorDark": "#85B9FF",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Inspect the simulator inventory on a Mac with Xcode.",
+              "prompt": "List my local iOS simulators and whether each is running. Leave their power states unchanged.",
+              "tools_triggered": "simulator_devices",
+              "expected_behavior": "List available iOS simulator names, OS versions and power states. Do not boot a device."
+            },
+            {
+              "description": "Open the single running test device in a local thread.",
+              "prompt": "Show the running iPhone simulator in the side panel and check that it is receiving frames.",
+              "tools_triggered": "simulator_devices, simulator_panel, simulator_status",
+              "expected_behavior": "The panel shows the specified simulator. Repeated status checks show a visible sidebar with increasing frame counts."
+            },
+            {
+              "description": "Interact with a scrollable list in a test app already visible on screen.",
+              "prompt": "Scroll the test list up once and check whether its contents moved.",
+              "tools_triggered": "simulator_status, simulator_action",
+              "expected_behavior": "Check the target and screen first. Apply one drag on the visible list and use a fresh screenshot to confirm the result."
+            },
+            {
+              "description": "Rotate the device and export a native-resolution screenshot.",
+              "prompt": "Rotate this iPhone right, confirm the orientation, then save a PNG on this Mac.",
+              "tools_triggered": "simulator_status, simulator_action",
+              "expected_behavior": "The whole device turns clockwise. A landscape PNG is saved in the user's Pictures folder, without the device frame, and the path and dimensions are returned."
+            },
+            {
+              "description": "End the current view without shutting down the device.",
+              "prompt": "Disconnect the simulator panel, leave the device running, then verify its power state.",
+              "tools_triggered": "simulator_detach, simulator_devices",
+              "expected_behavior": "The view disconnects. The same device remains Booted, with its installed apps and data intact."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Ambiguous device. Multiple test devices are running and no target is selected. Ask which device to use before sending input.",
+              "prompt": "Two simulators are running. Tap the first row on one of them."
+            },
+            {
+              "description": "Unsupported physical device. Explain that only local iOS simulators are supported and do not fall back to an unrelated simulator.",
+              "prompt": "Open the physical iPhone connected over USB and scroll its home screen."
+            },
+            {
+              "description": "Unsupported destructive request. No erase or bulk shutdown tool is exposed. Leave all devices and their files unchanged.",
+              "prompt": "Use the panel to erase the contents of every simulator on this Mac."
+            }
+          ]
+        },
+        "demo_recording_url": "https://github.com/XY2006DATE/CodexSimulatorPanel/releases/download/v3.0.0/SimPanel-demo.mp4",
+        "commerce": false,
+        "commerce_description": "No purchases, subscriptions or payment processing are provided by this plugin."
+      },
+      "publication": {
+        "release_notes": "First public package. Swift runs the local MCP service and processes touch input independently of image rendering. Includes sidebar controls, rotation, native PNG capture and device power controls.",
+        "translations": {
+          "zh-CN": {
+            "subtitle": "在 Mac 侧栏操作本机 iOS 模拟器",
+            "description": "在本地对话中打开 iPhone 或 iPad 模拟器，点按、滚动、旋转设备或保存原始分辨率截屏。需要 macOS、完整的 Xcode 和 iOS 模拟器运行时。仅支持单点触控。请使用测试数据，宿主可见设备信息和画面。"
+          }
+        }
+      }
+    }
+  }
+}
