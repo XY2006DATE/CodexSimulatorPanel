@@ -1,8 +1,8 @@
 # SimPanel
 
-在 Mac 上把本机 iPhone 或 iPad 模拟器放进 Codex 对话侧栏。可以直接用鼠标测试，也可以让助手操作，再核对最新画面。
+在 Mac 的 Codex 侧栏切换 Android 和 iOS 模拟器，或通过 USB 查看 iPhone 和 iPad 真机。点「+」选择设备，点标签切换。「×」只断开视图。支持鼠标操作和 XCUITest 真机测试。
 
-**[演示视频 · 22 秒](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/download/v3.0.0/SimPanel-demo.mp4)**　[使用说明](plugins/ios-simulator/README.md)　[English](#english)　[下载 v3.0.0](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/tag/v3.0.0)
+**[3.0.0 版 iOS 演示 · 22 秒](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/download/v3.0.0/SimPanel-demo.mp4)**　[使用说明](plugins/ios-simulator/README.md)　[English](#english)　[下载 v3.5.0](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/tag/v3.5.0)
 
 ![SimPanel 在本地测试宿主中显示运行离线行程应用的 iPhone 模拟器](docs/preview.png)
 
@@ -10,18 +10,22 @@
 
 ## 在 Mac 上安装
 
-1. 安装完整版 Xcode 和至少一个 iOS 模拟器运行时，完成 Xcode 首次启动。默认路径为 `/Applications/Xcode.app`。用 `xcrun simctl list devices available` 确认有可用设备。
+1. 安装完整版 Xcode，完成首次启动。使用 iOS 模拟器时安装对应运行时。使用安卓时安装 Android SDK Platform-Tools、Emulator 和系统镜像，在 Android Studio 创建 AVD。
 2. 使用支持本地插件和会话侧栏的 Codex 桌面版本。确认 `codex plugin --help` 可用。同名插件只启用一份，以免两个服务竞争。
 3. 从终端安装固定版本。
 
 ```sh
-codex plugin marketplace add https://github.com/XY2006DATE/CodexSimulatorPanel.git --ref v3.0.0
+codex plugin marketplace add https://github.com/XY2006DATE/CodexSimulatorPanel.git --ref v3.5.0
 codex plugin add ios-simulator@simpanel-macos
 ```
 
-完整退出并重开桌面应用，在**本地对话**右侧的「打开」列表中选择「模拟器」，或输入“列出本机模拟器，在右侧打开我的 iPad”。首次运行会在本机编译 Swift 与 Objective-C 源码，可能需要等几秒。侧栏无需 Device Hub、Python、独立浏览器窗口或辅助功能权限。
+完整退出并重开桌面应用，在**本地对话**右侧的「打开」列表中选择「SimPanel」或「模拟器」，或输入“列出本机模拟器，在右侧打开我的 iPad”。首次运行会在本机编译 Swift 与 Objective-C 源码，可能需要等几秒。侧栏无需 Device Hub、Python、独立浏览器窗口或辅助功能权限。
 
 ## 用法和限制
+
+- [Android 模拟器](plugins/ios-simulator/README.md#android-模拟器)优先使用本机 gRPC 画面流。屏幕静止时等待更新，离开标签时暂停。gRPC 不可用时回退到 ADB。
+- [真机镜像与自动测试](plugins/ios-simulator/README.md#真机镜像与自动测试)需要已配对的测试设备。仅查看屏幕无需安装运行器。启用鼠标或运行测试会在设备上安装本机开发签名的 PanelCheck-Runner，需要 XcodeGen 和开发签名。USB 鼠标控制还需要 libusbmuxd。操作会影响真实设备，请使用测试数据。
+- 从早期版本升级后若遇到 Invalid parameters，请完整退出并重新打开桌面应用，让会话加载 3.5.0。
 
 | 目标 | 操作 |
 | --- | --- |
@@ -52,11 +56,11 @@ codex plugin marketplace remove simpanel-macos
 
 ## English
 
-SimPanel puts your local iOS Simulator in a Codex conversation on macOS. Install full Xcode, an iOS simulator runtime and a desktop host with local plugin and sidebar support. Check that `xcrun simctl list devices available` lists a device. Run the two installation commands [above](#在-mac-上安装), restart the desktop app, and ask in a local thread, “Open my iPhone simulator in the side panel.”
+SimPanel brings Android emulators, iOS simulators and USB screen mirroring to the Codex sidebar on macOS. Install full Xcode and a desktop host with local plugin support. For iOS simulation, install a runtime. For Android, create an AVD with Android Studio and install Platform-Tools and Emulator. Physical iPhone and iPad control and UI tests install a signed runner and require XcodeGen and development signing. USB mouse control also needs libusbmuxd. Run the two installation commands [above](#在-mac-上安装), restart the desktop app, and ask in a local thread, “Open my iPhone simulator in the side panel.”
 
 Click or drag on the screen, rotate the device or save a native-resolution PNG with the camera button. The toolbar power button **shuts down** the selected simulator. Close the view instead to keep apps running. Only single-touch input is supported. Private Xcode APIs can change with each release. Use test data since the host can see device metadata and requested screenshots.
 
-The preview shows the actual plugin in a local test host with an offline sample app. This release is distributed through GitHub. No ChatGPT directory listing is implied.
+The v3.0.0 preview shows the actual plugin in a local test host with an offline sample app. This release is distributed through GitHub. No ChatGPT directory listing is implied.
 
 ## Development
 
@@ -66,5 +70,7 @@ Run the offline checks on macOS with Xcode and Node.js. They exercise the Swift 
 /bin/bash tests/test_swift.sh
 node --test tests/test_sidebar_view.js tests/test_swift_protocol.js
 ```
+
+The optional tab hover check uses Playwright and Chromium. Run `node --test tests/test_tab_hover.js` with `PANEL_BROWSER=chrome` for local Chrome. The separate mouse integration script requires a local sample app build that is not bundled.
 
 [Review guide](docs/REVIEW.md) · [Development log](docs/DEVELOPMENT_LOG.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md) · [MIT](LICENSE) · [Issues](https://github.com/XY2006DATE/CodexSimulatorPanel/issues)

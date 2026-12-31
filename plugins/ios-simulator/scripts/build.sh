@@ -13,6 +13,9 @@ frameworks=(-framework IOSurface -framework Foundation -framework CoreImage -fra
 case "${1:-serve}" in
     serve|service|devices|status|start|stop|action)
         name=service
+        objc+=(scripts/service/AndroidRPC.m)
+        headers+=(scripts/service/AndroidRPC.h)
+        frameworks+=(-lcurl)
         swift=(scripts/service/*.swift scripts/inline/*.swift)
         flags+=(-parse-as-library)
         frameworks+=(-framework ImageIO)

@@ -1,4 +1,4 @@
-# SimPanel 3.0.0 review guide
+# SimPanel 3.5.0 review guide
 
 Use a Mac with full Xcode, a working iOS runtime and a desktop host that supports local plugins and MCP Apps. Start a local thread. There is no SimPanel account, remote server, payment flow, API key or test login. Use only sample data.
 
@@ -8,7 +8,7 @@ Use a Mac with full Xcode, a working iOS runtime and a desktop host that support
 2. Install the package and restart the host. If prompted to compile native helpers, allow the local Xcode build. The sidebar does not require macOS Accessibility access.
 3. Run the positive prompts in order. Verify actual screen changes. After the last one, use the simulator list to check the device state. For the ambiguous target test, use two running test devices with no selected target.
 
-[Watch the local test-host walkthrough](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/download/v3.0.0/SimPanel-demo.mp4). The left side describes each operation. The right side shows the actual plugin view. An end card displays the verified device state after disconnection.
+[Watch the v3.0.0 local test-host walkthrough](https://github.com/XY2006DATE/CodexSimulatorPanel/releases/download/v3.0.0/SimPanel-demo.mp4). The left side describes each operation. The right side shows the actual plugin view. An end card displays the verified device state after disconnection.
 
 ## Positive cases
 
@@ -52,6 +52,11 @@ The whole device turns clockwise. A landscape PNG is saved in the user's Picture
 
 The view disconnects. The same device remains Booted, with its installed apps and data intact.
 
+## Optional device checks
+
+- With Android SDK and an AVD, open the Android emulator by name. Drag a scrollable test list, switch to the iOS tab, then return and verify that the display resumes. Check the device identity and stream in status.
+- With an authorized paired iPhone, select its USB mirror. Verify that viewing alone does not install a runner. Mouse control and UI tests require separate authorization to install the signed runner. Use a test app and follow the [device guide](../plugins/ios-simulator/README.md#真机镜像与自动测试).
+
 ## Negative cases
 
 Keep device state and data unchanged for each of these prompts.
@@ -60,9 +65,9 @@ Keep device state and data unchanged for each of these prompts.
 
 Ambiguous device. Multiple test devices are running and no target is selected. Ask which device to use before sending input.
 
-> Open the physical iPhone connected over USB and scroll its home screen.
+> Open the physical Android phone connected over USB and scroll its home screen.
 
-Unsupported physical device. Explain that only local iOS simulators are supported and do not fall back to an unrelated simulator.
+Physical Android devices are unsupported. Leave connected devices and running emulators unchanged.
 
 > Use the panel to erase the contents of every simulator on this Mac.
 

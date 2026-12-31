@@ -9,6 +9,8 @@ final class Sidebar {
     private var opening = 0
     private var stopping = Set<String>()
     private var rotating = Set<String>()
+    // Keep the device reserved while a detached runner is still stopping.
+    private var tests: [String: (owner: String, job: DeviceTest)] = [:]
     private var ended = false
     private let open: (String?) throws -> Session
     private let shutdown: (String) throws -> Void
@@ -23,7 +25,10 @@ final class Sidebar {
     }
 
     private func remove(_ view: Session) {
-        if sessions.removeValue(forKey: view.token) != nil { view.close() }
+        if sessions.removeValue(forKey: view.token) != nil {
+            if let test = tests[view.udid], test.owner == view.token { test.job.cancel() }
+            view.close()
+        }
     }
 
     func closeAll() {
@@ -34,15 +39,16 @@ final class Sidebar {
     func reap() {
         let now = uptime
         for view in sessions.values {
-            if now - view.last > 120 || view.pending.values.contains(where: { now - $0.start > 8 }) {
+            if now - view.last > 120 || view.pending.values.contains(where: { now - $0.start > (view.physical ? 20 : 8) }) {
                 remove(view)
             }
         }
     }
 
     private func current(_ uid: String? = nil) -> Session? {
-        sessions.values.filter { uid == nil || $0.udid.lowercased() == uid?.lowercased() }
+        sessions.values.filter { uid == nil || ($0.android != nil ? $0.udid == uid : $0.udid.lowercased() == uid?.lowercased()) }
             .max { a, b in
+                if a.paused != b.paused { return a.paused }
                 if a.visible != b.visible { return b.visible }
                 return (a.lastFrame ?? a.last) < (b.lastFrame ?? b.last)
             }
@@ -52,7 +58,7 @@ final class Sidebar {
         if stopping.contains(where: { uid == nil || $0.lowercased() == uid?.lowercased() }) {
             throw Failure.message("模拟器正在关机，请稍后再启动。")
         }
-        guard opening + sessions.count < 4 else { throw Failure.message("请先关闭未使用的模拟器视图。") }
+        guard opening + sessions.count < 8 else { throw Failure.message("请先关闭未使用的模拟器视图。") }
         opening += 1
         management.async {
             let result = Result { try self.open(uid) }
@@ -74,11 +80,15 @@ final class Sidebar {
         }
     }
 
-    private func powerOff(_ uid: String, done: @escaping Callback) {
+    private func powerOff(_ view: Session, done: @escaping Callback) {
+        let uid = view.udid, android = view.android?.device
         stopping.insert(uid)
         for view in sessions.values where view.udid == uid { remove(view) }
         management.async {
-            let result = Result { try self.shutdown(uid) }
+            let result = Result {
+                if let android { try android.shutdown() }
+                else { try self.shutdown(uid) }
+            }
             DispatchQueue.main.async {
                 self.stopping.remove(uid)
                 do {
@@ -120,10 +130,36 @@ final class Sidebar {
                         guard let w = data["width"] as? Int, let h = data["height"] as? Int else {
                             throw Failure.message("画面尺寸无效。")
                         }
-                        view.lastFrame = view.last
+                        if !view.paused { view.lastFrame = view.last }
                         view.frames += 1
+                        let priorStream = view.size["stream"] as? String
                         view.size = ["width": w, "height": h]
-                        data["rotation"] = angle
+                        if view.physical {
+                            let test = self.tests[view.udid]
+                            data["testing"] = test != nil
+                            if let test, test.owner == view.token { data["testProgress"] = test.job.progress }
+                            if test == nil { data["testResult"] = view.testResult }
+                            if data["stream"] as? String != "usb" {
+                                view.mouse?.stop()
+                                view.mouse = nil
+                            }
+                            data["mouse"] = view.mouse?.ready == true
+                            view.size["stream"] = data["stream"]
+                        }
+                        if let android = view.android {
+                            if priorStream != data["stream"] as? String,
+                               view.down || view.gesture != nil { view.cancel() }
+                            if let width = data["nativeWidth"] as? Int, let height = data["nativeHeight"] as? Int {
+                                android.adbSize = (width, height)
+                            } else { android.adbSize = nil }
+                            view.size["streaming"] = data["streaming"]
+                            view.size["stream"] = data["stream"]
+                            if let actual = data["rotation"] as? Int, actual != view.angle {
+                                view.cancel()
+                                view.angle = actual
+                            }
+                        }
+                        data["rotation"] = view.angle
                         done(reply(["ok": true], meta: data))
                     case "screenshot":
                         guard let jpeg = data["jpeg"] as? String else { throw Failure.message("截图不可用。") }
@@ -157,8 +193,12 @@ final class Sidebar {
     private func turn(_ view: Session, angle: Int, automatic: Bool, done: @escaping Callback) {
         let uid = view.udid
         rotating.insert(uid)
+        let android = view.android?.device, right = angle == (view.angle + 90) % 360
         management.async {
-            let result = Result { try self.rotate(uid, angle) }
+            let result = Result {
+                if let android { try android.rotate(right: right) }
+                else { try self.rotate(uid, angle) }
+            }
             DispatchQueue.main.async {
                 self.rotating.remove(uid)
                 do {
@@ -182,6 +222,55 @@ final class Sidebar {
             done(reply(["ok": true]))
             return
         }
+        if op == "pause" {
+            view.mouse?.invalidate()
+            view.pauseVideo()
+            view.paused = true
+            view.lastFrame = nil
+            if view.down || view.gesture != nil { view.cancel() }
+            return done(reply(["ok": true]))
+        }
+        if op == "stopTest" {
+            guard !automatic, view.physical, view.visible, let test = tests[view.udid],
+                  test.owner == view.token, test.job.id == args["testID"] as? String else {
+                throw Failure.message("该测试已结束或不属于当前视图。")
+            }
+            test.job.cancel()
+            return done(reply(["ok": true]))
+        }
+        if ["mouseStart", "mouseStop", "stroke"].contains(op) {
+            guard !automatic, view.physical, view.device["transport"] as? String == "wired" else {
+                throw Failure.message("鼠标控制需要 USB 连接的真机。")
+            }
+            if op == "mouseStop" {
+                view.mouse?.stop()
+                view.mouse = nil
+                return done(reply(["ok": true]))
+            }
+            guard view.visible, view.size["stream"] as? String == "usb",
+                  tests[view.udid] == nil else {
+                throw Failure.message("请先显示 USB 实时画面，并等待自动测试结束。")
+            }
+            if op == "mouseStart" {
+                guard !peers.contains(where: { $0.mouse != nil }) else {
+                    throw Failure.message("该设备已有鼠标连接。")
+                }
+                let mouse = DeviceMouse(view.udid)
+                view.mouse = mouse
+                mouse.onDisconnect = { [weak view, weak mouse] in
+                    if view?.mouse === mouse { view?.mouse = nil }
+                }
+                return mouse.start(done)
+            }
+            guard let mouse = view.mouse, let w = view.size["width"] as? Int, let h = view.size["height"] as? Int else {
+                throw Failure.message("请先启用真机鼠标。")
+            }
+            return try mouse.stroke(args, landscape: w > h, done: done)
+        }
+        if view.physical && !["frame", "capture", "screenshot", "launch", "test", "cancel"].contains(op) {
+            throw Failure.message("真机不支持此模拟器指令。请使用 USB 鼠标或 XCUITest。")
+        }
+        if op == "frame" { view.paused = false }
         if rotating.contains(view.udid) && !["frame", "cancel", "shutdown"].contains(op) {
             throw Failure.message("设备正在旋转，请稍后重试。")
         }
@@ -200,7 +289,7 @@ final class Sidebar {
         switch op {
         case "frame", "screenshot", "capture":
             return try render(view, op: op, args: args, done: done)
-        case "shutdown": return powerOff(view.udid, done: done)
+        case "shutdown": return powerOff(view, done: done)
         case "tap", "drag": return try view.play(args, done: done)
         case "down", "move", "up":
             if op == "down" || view.down {
@@ -217,33 +306,87 @@ final class Sidebar {
             let angle = (view.angle + (args["direction"] as? String == "right" ? 90 : 270)) % 360
             return turn(view, angle: angle, automatic: automatic, done: done)
         case "button":
+            if view.android == nil, ["back", "recents"].contains(args["button"] as? String ?? "") {
+                throw Failure.message("返回和最近任务按键仅适用于 Android 模拟器。")
+            }
             data["button"] = args["button"]
             try view.send(op, data)
+        case "test":
+            guard view.physical, automatic else { throw Failure.message("请指定已显示的真机。") }
+            guard tests[view.udid] == nil else { throw Failure.message("真机测试正在运行。") }
+            guard !peers.contains(where: { $0.mouse != nil }) else {
+                throw Failure.message("请先在真机工具栏关闭鼠标控制，再运行自动测试。")
+            }
+            guard let steps = args["steps"] as? [Object] else { throw Failure.message("缺少测试步骤。") }
+            let job = DeviceTest(total: steps.count)
+            tests[view.udid] = (view.token, job)
+            view.testResult = nil
+            management.async {
+                let result = Result { try job.run(view.udid, args) }
+                DispatchQueue.main.async {
+                    self.tests.removeValue(forKey: view.udid)
+                    do {
+                        guard !job.cancelled else { throw Failure.message("已请求停止真机测试，请核对当前画面。") }
+                        let data = try result.get()
+                        view.testResult = ["id": job.id, "message": "真机测试通过 · 共 \(steps.count) 步"]
+                        done(described(data))
+                    } catch {
+                        view.testResult = ["id": job.id, "message": error.localizedDescription]
+                        done(toolError(error.localizedDescription))
+                    }
+                }
+            }
+            return
         case "launch":
+            guard tests[view.udid] == nil else { throw Failure.message("真机测试正在运行。") }
             guard let bundle = args["bundle_id"] as? String else { throw Failure.message("无效的应用标识。") }
-            let uid = view.udid
+            let uid = view.udid, android = view.android?.device
             management.async {
                 do {
-                    try Devices.launch(uid, bundle)
+                    if let android { try android.launch(bundle) }
+                    else if view.physical { try Physical.launch(uid, bundle) }
+                    else { try Devices.launch(uid, bundle) }
                     done(reply(["action": op, "udid": uid, "sent": true], text: "操作已发送"))
                 } catch { done(toolError(error.localizedDescription)) }
             }
             return
         default: throw Failure.message("不支持的模拟器操作。")
         }
+        let response: Object
         if automatic {
             data["action"] = op
             data["udid"] = view.udid
             if op == "home" { data["sent"] = true }
-            done(described(data))
+            response = described(data)
         } else {
             data["ok"] = true
-            done(reply(data))
+            response = reply(data)
         }
+        if let android = view.android { android.finish(response, done: done) }
+        else { done(response) }
+    }
+
+    private func status(_ view: Session) -> Object {
+        var data = view.info
+        let test = tests[view.udid]
+        data["testing"] = test != nil
+        data["testProgress"] = test?.job.progress
+        return data
     }
 
     func call(_ name: String, _ args: Object, done: @escaping Callback) throws {
         let uid = args["udid"] as? String
+        if name == "simulator_devices" || (name == "simulator_viewer" && args["op"] as? String == "devices") {
+            management.async {
+                var rows: [Object] = [], warnings: [String] = []
+                do { rows += try Devices.list() } catch { warnings.append(error.localizedDescription) }
+                do { rows += try Android().list() } catch { warnings.append(error.localizedDescription) }
+                do { rows += try Physical.list() } catch { warnings.append(error.localizedDescription) }
+                let data: Object = ["devices": rows, "warnings": warnings]
+                done(name == "simulator_devices" ? described(data) : reply(data))
+            }
+            return
+        }
         switch name {
         case "simulator_viewer":
             let op = args["op"] as? String ?? ""
@@ -253,22 +396,22 @@ final class Sidebar {
             }
             return try action(view, op: op, args: args, automatic: false, done: done)
         case "simulator_status":
-            if let view = current() { return done(described(view.info)) }
-        case "simulator_detach":
-            if let view = current() {
-                remove(view)
-                return done(reply(["state": "stopped", "mode": "sidebar"], text: "已断开当前设备。"))
+            if let view = current(uid) {
+                var info = status(view)
+                info["sessions"] = sessions.values.map(status)
+                return done(described(info))
             }
+            if let uid { return done(described(["udid": uid, "state": "disconnected"])) }
+        case "simulator_detach":
+            if let view = current(uid) {
+                remove(view)
+                return done(reply(["state": "stopped", "mode": "sidebar", "udid": view.udid], text: "已断开当前设备。"))
+            }
+            if let uid { return done(described(["udid": uid, "state": "disconnected"])) }
         case "simulator_action":
             let op = args["action"] as? String ?? ""
             if let view = current(uid) { return try action(view, op: op, args: args, automatic: true, done: done) }
-            if ["button", "capture", "rotate"].contains(op) { throw Failure.message("请先在侧栏打开目标设备。") }
-        case "simulator_devices":
-            management.async {
-                do { done(described(["devices": try Devices.list()])) }
-                catch { done(toolError(error.localizedDescription)) }
-            }
-            return
+            if uid.map(Physical.valid) == true || uid.map(Android.valid) == true || ["button", "capture", "rotate"].contains(op) { throw Failure.message("请先在侧栏打开目标设备。") }
         default: break
         }
         window.async {

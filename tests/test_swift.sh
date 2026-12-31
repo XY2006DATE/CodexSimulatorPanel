@@ -16,11 +16,11 @@ for test in Placement SplitSessionTests; do
 done
 /usr/bin/xcrun swiftc "${flags[@]}" "$service"/{Shared,Devices,ExternalWindow}.swift tests/DeviceTests.swift -o "$out/devices"
 "$out/devices"
-for source in "$base/input/SPInput.m" "$base/surface/SPSurface.m"; do
+for source in "$base/input/SPInput.m" "$base/surface/SPSurface.m" "$service/AndroidRPC.m"; do
     /usr/bin/xcrun clang -fobjc-arc -fblocks -fmodules -O2 -c "$source" -o "$out/$(basename "$source").o"
 done
 /usr/bin/xcrun swiftc "${flags[@]}" -import-objc-header "$native/Bridging.h" \
-    "$base"/inline/*.swift "$service"/{Shared,Protocol,Devices,ExternalWindow,Session,Sidebar}.swift \
+    "$base"/inline/*.swift "$service"/{Shared,Protocol,Devices,Android,AndroidScreen,Physical,USBVideo,DeviceMouse,ExternalWindow,Session,Sidebar}.swift \
     tests/SessionTests.swift "$out"/*.o -framework IOSurface -framework CoreImage -framework ImageIO \
-    -framework CoreGraphics -framework Foundation -o "$out/sessions"
+    -framework CoreGraphics -framework Foundation -lcurl -o "$out/sessions"
 HOME="$out" CFFIXED_USER_HOME="$out" "$out/sessions"

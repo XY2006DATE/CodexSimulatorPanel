@@ -23,6 +23,11 @@ final class Session {
     let input: TouchInput
     let source: FrameSource
     let images = DispatchQueue(label: "simulator.images", qos: .userInitiated)
+    var physical: Bool { device["kind"] as? String == "physical" }
+    var android: AndroidInput? { input as? AndroidInput }
+    var mouse: DeviceMouse?
+    var testResult: Object?
+    var paused = false
     var angle: Int
     var pending: [String: (start: TimeInterval, done: Callback)] = [:]
     var last = uptime
@@ -32,20 +37,34 @@ final class Session {
     var down: Bool { gesture == nil && input.isTouching }
     var gesture: Gesture?
 
-    var visible: Bool { lastFrame.map { uptime - $0 < 2.5 } ?? false }
+    var visible: Bool { !paused && (lastFrame.map { uptime - $0 < (physical ? 8 : 2.5) } ?? false) }
 
     init(device: Object, input: TouchInput, source: FrameSource, angle: Int) throws {
-        guard let uid = device["udid"] as? String, UUID(uuidString: uid) != nil else {
+        guard let uid = device["udid"] as? String else { throw Failure.message("设备标识缺失。") }
+        let valid: Bool
+        switch device["kind"] as? String {
+        case "physical": valid = Physical.valid(uid)
+        case "android": valid = Android.valid(uid) && input is AndroidInput
+        default: valid = UUID(uuidString: uid) != nil
+        }
+        guard valid else {
             throw Failure.message("指定的模拟器无效。")
         }
         self.udid = uid
-        self.device = device.filter { ["udid", "name", "os"].contains($0.key) }
+        self.device = device.filter { ["udid", "name", "os", "kind", "model", "transport"].contains($0.key) }
         self.input = input
         self.source = source
         self.angle = angle
     }
 
     static func open(_ uid: String?) throws -> Session {
+        if let uid, Android.valid(uid) { return try Android().open(uid) }
+        if let uid, Physical.valid(uid) {
+            let device = try Physical.target(uid)
+            guard let id = device["udid"] as? String else { throw Failure.message("真机标识无效。") }
+            let frames = MirrorFrames(id, wired: device["transport"] as? String == "wired")
+            return try Session(device: device, input: MirrorInput(), source: frames, angle: 0)
+        }
         let device = try Devices.target(uid)
         try Devices.boot(device)
         guard let id = device["udid"] as? String, let surface = SPSurfaceCreate(id) else {
@@ -67,7 +86,10 @@ final class Session {
         value["visible"] = visible
         value["rotation"] = angle
         value["frames"] = frames
-        return value.merging(size) { _, value in value }
+        if physical { value["mouse"] = mouse == nil ? "off" : mouse?.ready == true ? "ready" : "starting" }
+        value.merge(size) { _, value in value }
+        if android != nil && !visible { value["streaming"] = false }
+        return value
     }
 
     func send(_ op: String, _ data: Object = [:]) throws {
@@ -75,7 +97,9 @@ final class Session {
         command["op"] = op
         if let x = data["x"] as? Double, let y = data["y"] as? Double {
             var point = (x, y)
-            for _ in 0..<(angle / 90) { point = (point.1, 1 - point.0) }
+            if android == nil || android?.rpc != nil {
+                for _ in 0..<(angle / 90) { point = (point.1, 1 - point.0) }
+            }
             command["x"] = point.0
             command["y"] = point.1
         }
@@ -90,7 +114,15 @@ final class Session {
         previous?.done(toolError("自动手势已中断。"))
     }
 
+    func pauseVideo() {
+        if let mirror = source as? MirrorFrames { images.async { mirror.pause() } }
+        if let frames = source as? AndroidFrames { images.async { frames.pause() } }
+    }
+
     func close() {
+        mouse?.stop()
+        mouse = nil
+        pauseVideo()
         if down || gesture != nil { cancel() }
         input.close()
         for job in pending.values { job.done(toolError("画面请求已超时或连接已结束。")) }
@@ -129,8 +161,10 @@ final class Session {
                 } else {
                     try self.send("up", ["x": job.ex, "y": job.ey])
                     self.gesture = nil
-                    job.done(reply(["action": job.drag ? "drag" : "tap", "udid": self.udid, "sent": true],
-                                   text: "操作已发送"))
+                    let response = reply(["action": job.drag ? "drag" : "tap", "udid": self.udid, "sent": true],
+                                         text: "操作已发送")
+                    if let android = self.android { android.finish(response, done: job.done) }
+                    else { job.done(response) }
                 }
             } catch { self.cancel() }
         }

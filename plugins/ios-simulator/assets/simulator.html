@@ -10,7 +10,7 @@
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent }
   body {
     color: var(--color-text-primary, CanvasText);
-    display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); justify-items: center;
+    display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); justify-items: center;
     padding: 2px 6px 6px; user-select: none; -webkit-user-select: none;
   }
   header { display: flex; align-items: center; gap: 2px; width: 100%; max-width: 100%; padding-bottom: 4px }
@@ -27,7 +27,12 @@
     display: grid; place-items: center; padding: 0; width: 32px; height: 32px;
     flex: none; cursor: pointer; opacity: .8;
   }
-  header button:first-of-type { margin-left: auto }
+  body:not([data-android="true"]) #home, [data-android="true"] #back { margin-left: auto }
+  body:not([data-android="true"]) :is(#back, #recents) { display: none }
+  [data-android="true"] header button { width: min(32px, 12vw) }
+  @media (max-width: 455px) { [data-android="true"] #device { display: none } }
+  @media (min-width: 335px) { [data-android="true"] #os { display: inline; flex: none; margin-left: 0 } }
+  @media (min-width: 456px) { [data-android="true"] #os { margin-left: 5px } }
   button:disabled { cursor: default; opacity: .25 }
   header button:enabled:is(:hover, :focus-visible) { opacity: 1; background: color-mix(in srgb, currentColor 8%, transparent) }
   header button:enabled:active { background: color-mix(in srgb, currentColor 14%, transparent) }
@@ -94,6 +99,40 @@
     header button { width: min(28px, 16vw) }
     #light { margin: 0 3px }
   }
+  [hidden] { display: none !important }
+  nav { display: flex; width: 100%; min-width: 0; gap: 4px; align-items: center; padding: 3px 0 4px }
+  #tabs { display: flex; gap: 3px; flex: 1; overflow-x: auto; scrollbar-width: thin; padding: 1px 0 }
+  nav button, #picker button { font: inherit; width: auto; height: 28px; padding: 0 8px; opacity: 1 }
+  #add:hover, #picker button:enabled:hover, .tab:hover { background: color-mix(in srgb, currentColor 9%, transparent) }
+  .tab { flex: 0 0 auto; display: flex; align-items: center; border-radius: 8px; color: color-mix(in srgb, currentColor 75%, transparent) }
+  .tab[data-active="true"] { background: light-dark(#e2edff,#253d61); color: light-dark(#1251a7,#c4deff) }
+  .tab[data-active="true"]:hover { background: light-dark(#d6e6ff,#304c74) }
+  .tab button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px }
+  .tab button:first-child { display: block; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: min(50vw,175px); font-size: 12px }
+  .tab button:last-child { font-size: 16px; padding: 0; width: 26px; opacity: .68 }
+  .tab button:last-child:is(:hover, :focus-visible) { opacity: 1; font-weight: 600 }
+  #add { width: 30px; font-size: 20px }
+  #tabs:empty::after { content: "设备"; padding: 0 8px; font-size: 12px; opacity: .6 }
+  [data-physical="true"] #power svg:first-child, body:not([data-physical="true"]) #power svg:last-child { display: none }
+  #picker { position: absolute; inset: 38px 6px auto; max-height: calc(100% - 48px); overflow-y: auto; z-index: 5;
+    background: light-dark(#fff,#242528); border: 1px solid color-mix(in srgb,currentColor 14%,transparent);
+    border-radius: 12px; padding: 8px; box-shadow: 0 6px 26px #0002 }
+  #pickerTop { display: flex; align-items: center; gap: 6px; padding: 2px 3px 6px; position: sticky; top: -8px; background: inherit }
+  #search { flex: 1; min-width: 0; border: 0; border-radius: 7px; background: color-mix(in srgb,currentColor 7%,transparent); font: inherit; padding: 7px 8px }
+  #list small { display: block; padding: 9px 8px 4px; opacity: .65 }
+  #list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; width: 100%; min-height: 36px; height: auto; padding: 6px 8px; overflow-wrap: anywhere }
+  #list span { white-space: nowrap; font-size: 11px; opacity: .65 }
+  #list button:disabled { opacity: .55 }
+  [data-physical="true"] :is(#rotateLeft,#rotateRight,#home,#housing button) { display: none }
+  #mouse { display: none; font: inherit; font-size: 12px; height: 28px; width: auto; padding: 0 8px;
+           gap: 4px; align-items: center; background: color-mix(in srgb,currentColor 6%,transparent) }
+  [data-physical="true"] #mouse { display: flex; margin-left: auto }
+  #mouse[aria-pressed="true"] { background: light-dark(#e2edff,#253d61); color: light-dark(#1251a7,#c4deff) }
+  @media (max-width: 310px) { #mouse svg { display: none } }
+  @media (max-width: 246px) { [data-physical="true"] #device { display: none } }
+  [data-physical="true"] #os { display: inline; flex-shrink: 0; font-variant-numeric: tabular-nums }
+  #stopTest { margin-left: auto; color: light-dark(#b42318,#ff968c); opacity: 1 }
+  #stopTest:disabled { opacity: .5 }
   #touch {
     position: fixed; z-index: 2; top: -11px; left: -11px; pointer-events: none;
     width: 22px; height: 22px; border: 1px solid rgb(255 255 255 / 72%);
@@ -102,11 +141,35 @@
 </style>
 </head>
 <body data-state="busy">
+<nav aria-label="设备标签">
+  <div id="tabs"></div>
+  <button id="add" type="button" title="添加或切换设备" aria-label="添加或切换设备" aria-expanded="false">+</button>
+</nav>
+<section id="picker" hidden aria-label="选择设备">
+  <div id="pickerTop">
+    <input id="search" type="search" placeholder="搜索设备、Android 或 iOS 版本" aria-label="搜索设备或系统版本">
+    <button id="refresh" type="button">刷新</button><button id="dismiss" type="button">收起</button>
+  </div>
+  <div id="list" aria-live="polite"></div>
+</section>
 <header aria-label="模拟器控制">
   <span id="light" aria-hidden="true"></span>
   <span id="device">iPhone</span><span id="os"></span>
+  <button id="back" type="button" disabled title="返回" aria-label="Android 返回">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4-10 8 10 8Z"/></svg>
+  </button>
   <button id="home" type="button" disabled title="返回主屏幕" aria-label="返回主屏幕">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5 9v10a1.5 1.5 0 0 0 1.5 1.5H10V14h4v6.5h3.5A1.5 1.5 0 0 0 19 19V9"/></svg>
+  </button>
+  <button id="recents" type="button" disabled title="最近任务" aria-label="Android 最近任务">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+  </button>
+  <button id="mouse" type="button" disabled aria-pressed="false" aria-label="启用真机鼠标">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l15 10-7 1.2 3.8 6-3.2 1.7-3.6-6.3L5 20z"/></svg>
+    <span id="mouseLabel">启用鼠标</span>
+  </button>
+  <button id="stopTest" type="button" hidden title="停止测试，保留镜像" aria-label="停止真机测试">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
   </button>
   <button id="capture" type="button" disabled title="截屏" aria-label="截屏">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -119,6 +182,7 @@
   </button>
   <button id="power" type="button" disabled title="关闭模拟器" aria-label="关闭模拟器">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 5.8a8.4 8.4 0 1 0 10 0"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 19h2M3 3l18 18"/></svg>
   </button>
 </header>
 <main>
@@ -137,10 +201,10 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const screen = $('canvas'), stage = $('main'), bar = $('header'), notice = $('#notice');
-  const home = $('#home'), power = $('#power');
+  const home = $('#home'), power = $('#power'), back = $('#back'), recents = $('#recents');
   const rotateLeft = $('#rotateLeft'), rotateRight = $('#rotateRight'), capture = $('#capture');
   const keys = { volumeUp: $('#volumeUp'), volumeDown: $('#volumeDown'), lock: $('#lock') };
-  const feedback = $('#feedback');
+  const feedback = $('#feedback'), mouse = $('#mouse'), stopTest = $('#stopTest');
   const paint = screen.getContext('2d', { alpha: false });
   const dot = $('#touch');
   const pending = new Map();
@@ -149,7 +213,177 @@
   let fastUntil = 0, frameTimer = 0, frameStarted = 0;
   let feedbackTimer = 0;
   let pendingClose = Promise.resolve();
-  let live = null, generation = 0, target = '', autoStart = 0, frameID = 0, fetching = false;
+  let live = null, generation = 0, target = '', autoStart = 0, frameID = 0;
+  const tabs = new Map();
+  const tabBar = $('#tabs'), picker = $('#picker'), search = $('#search'), list = $('#list'), add = $('#add');
+  let rows = [], warnings = [], listing = 0;
+  const keyOf = id => id.startsWith('android:') ? id : id.toLowerCase();
+  const currentTab = () => tabs.get(keyOf(target));
+  function physical() { return currentTab()?.device.kind === 'physical'; }
+  function android() { return currentTab()?.device.kind === 'android'; }
+  function label(device) {
+    return (device.kind === 'physical' ? '真机 · ' : device.kind === 'android' ? 'Android · ' : '') + device.name;
+  }
+  function makeButton(title, run) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = title;
+    button.onclick = run;
+    return button;
+  }
+  function renderTabs() {
+    const selected = currentTab();
+    tabBar.replaceChildren();
+    for (const tab of tabs.values()) {
+      const device = tab.device, group = document.createElement('div');
+      const active = tab === selected;
+      group.className = 'tab';
+      group.dataset.active = String(active);
+      const title = label(device);
+      const sameName = [...tabs.values()].filter(t => label(t.device) === title).length > 1;
+      const pick = makeButton(title + (sameName ? ' · ' + device.os + ' · ' + device.udid.slice(-4) : ''), () => select(device));
+      pick.title = title + ' · ' + device.os + ' · ' + device.udid.slice(-6);
+      pick.setAttribute('aria-pressed', String(active));
+      const close = makeButton('×', () => closeTab(tab));
+      close.title = close.ariaLabel = '关闭 ' + title + ' 标签，保留设备运行';
+      group.append(pick, close);
+      tabBar.append(group);
+      if (active) group.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    document.body.dataset.physical = String(physical());
+    document.body.dataset.android = String(android());
+    $('#device').textContent = selected?.device.name || '选择设备';
+    $('#os').textContent = physical() ? '真机镜像' : selected?.device.os || '';
+    screen.ariaLabel = physical() ? '真机镜像' : android() ? 'Android 模拟器屏幕' : 'iOS 模拟器屏幕';
+  }
+  function hidePicker() {
+    picker.hidden = true;
+    add.setAttribute('aria-expanded', 'false');
+  }
+  function showRows() {
+    list.replaceChildren();
+    const hint = message => {
+      const el = document.createElement('small');
+      el.textContent = message;
+      list.append(el);
+    };
+    const query = search.value.trim().toLowerCase();
+    const groups = new Map([['真机镜像', []], ['Android 模拟器', []], ['运行中的 iOS 模拟器', []], ['可启动的 iOS 模拟器', []]]);
+    for (const d of rows) {
+      if (![d.name, d.os, d.model, d.udid, d.kind === 'android' ? '安卓' : ''].some(v => v?.toLowerCase().includes(query))) continue;
+      groups.get(d.kind === 'physical' ? '真机镜像' : d.kind === 'android' ? 'Android 模拟器' :
+                 d.state === 'Shutdown' ? '可启动的 iOS 模拟器' : '运行中的 iOS 模拟器').push(d);
+    }
+    let count = 0;
+    for (const [title, devices] of groups) {
+      if (!devices.length) continue;
+      hint(title);
+      const rank = d => d.kind === 'android' ? ({ Booted: 0, Booting: 1, Shutdown: 2 }[d.state] ?? 3) : 0;
+      for (const d of devices.sort((a,b) => rank(a) - rank(b) || b.os.localeCompare(a.os, 'zh', { numeric: true }) || a.name.localeCompare(b.name))) {
+        const row = makeButton(d.name, () => select(d));
+        const info = document.createElement('span');
+        const opened = tabs.has(keyOf(d.udid));
+        const problem = { DeveloperModeDisabled: '请开启开发者模式', MissingImage: '缺少系统镜像', Ambiguous: '多个同名实例' }[d.state];
+        row.disabled = !!problem;
+        const status = { Booted: '运行中', Booting: '启动中', Shutdown: '可启动' }[d.state];
+        const prefix = opened ? '已打开' : d.kind === 'android' ? status : d.transport === 'wired' ? 'USB' : '';
+        info.textContent = problem || (prefix ? prefix + ' · ' : '') + d.os;
+        row.title = [d.model, d.os, d.udid].filter(Boolean).join(' · ');
+        row.append(info);
+        list.append(row);
+        count++;
+      }
+    }
+    if (!count) hint(query ? '未找到匹配设备' : '未发现设备，请连接手机或安装模拟器运行时。');
+    for (const message of warnings) hint(message);
+  }
+  async function showPicker() {
+    const attempt = ++listing;
+    picker.hidden = false;
+    add.setAttribute('aria-expanded', 'true');
+    search.value = '';
+    search.focus();
+    list.textContent = '正在查询设备…';
+    rows = [];
+    try {
+      const result = await viewer({ op: 'devices' }, 20000);
+      if (disposed || listing !== attempt) return;
+      rows = result.structuredContent.devices;
+      warnings = result.structuredContent.warnings || [];
+      showRows();
+    } catch (error) {
+      if (listing === attempt) list.textContent = error.message;
+    }
+  }
+  add.onclick = () => picker.hidden ? showPicker() : hidePicker();
+  $('#dismiss').onclick = hidePicker;
+  $('#refresh').onclick = showPicker;
+  search.oninput = showRows;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hidePicker(); });
+  document.addEventListener('pointerdown', e => { if (!picker.contains(e.target) && !add.contains(e.target)) hidePicker(); });
+  function closeSession(session) {
+    return viewer({ op: 'close', session }, 2000).catch(() => {});
+  }
+  function closeTab(tab) {
+    if (disposed || tabs.get(keyOf(tab.device.udid)) !== tab) return;
+    const selected = tab === currentTab();
+    const idx = [...tabs.values()].indexOf(tab);
+    if (selected) {
+      const old = clearView('idle', '点击 + 添加设备');
+      if (old) closeSession(old.session);
+      target = '';
+    } else if (tab.parked) closeSession(tab.parked.session);
+    tabs.delete(keyOf(tab.device.udid));
+    renderTabs();
+    if (!selected) return;
+    const next = [...tabs.values()][Math.min(idx, tabs.size - 1)];
+    if (next) select(next.device);
+    else {
+      state('idle', '点击 + 添加设备');
+      showPicker();
+    }
+  }
+  function select(device) {
+    hidePicker();
+    if (disposed) return;
+    receivedResult = true;
+    let tab = tabs.get(keyOf(device.udid));
+    if (!tab && tabs.size >= 8) {
+      feedbackMessage('已打开 8 台设备，请先关闭一个标签。');
+      return;
+    }
+    if (tab && tab === currentTab() && (live || tab.opening || tab.stopping)) return;
+    if (tab?.error && tab === currentTab()) return connect();
+    const previous = currentTab();
+    const old = clearView('busy', '正在切换…');
+    if (old && previous) {
+      previous.parked = old;
+      old.pausedAt = Date.now();
+      old.drawn = false;
+      old.revision++;
+      old.capturing = false;
+      old.rotating = false;
+      old.nextRotation = null;
+      viewer({ op: 'pause', session: old.session }).catch(() => {
+        if (previous.parked === old) previous.parked = null;
+      });
+    }
+    target = device.udid;
+    if (!tab) {
+      tab = { device };
+      tabs.set(keyOf(target), tab);
+    }
+    renderTabs();
+    if (tab.parked) {
+      live = tab.parked;
+      tab.parked = null;
+      resume();
+    } else if (tab.stopping) state('busy', '正在关机…');
+    else if (tab.off) state('off', '已关机');
+    else if (tab.opening) state('busy', '正在连接…');
+    else if (tab.error) state('idle', tab.error);
+    else connect();
+  }
 
   // MCP Apps' sandbox proxy can have an opaque origin. Only the parent is a peer.
   const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
@@ -234,7 +468,7 @@
     const maxHeight = Math.max(0, stageHeight + 8 - (compact ? 20 : 30));
     const w = Math.floor(Math.min(maxWidth / (1 + 2 * pad), maxHeight / (ratio + 2 * pad)));
     const h = Math.round(w * ratio);
-    const bezel = Math.round(w * pad), corner = Math.min(w, h) * (tablet ? .05 : .157);
+    const bezel = Math.round(w * pad), corner = Math.min(w, h) * (android() ? .045 : tablet ? .05 : .157);
     // Use the stable screen rectangle for both frame requests and pointer mapping.
     availableWidth = w;
     availableHeight = h;
@@ -254,7 +488,7 @@
     const bounds = context.containerDimensions || {};
     // Derive the preferred height from width alone, independent of the host's last resize.
     const natural = Math.floor((width - (width < 260 ? 20 : 28)) / (1 + 2 * pad));
-    const ideal = Math.ceil(natural * (ratio + 2 * pad)) + barHeight + (width < 260 ? 20 : 30);
+    const ideal = $('nav').offsetHeight + Math.ceil(natural * (ratio + 2 * pad)) + barHeight + (width < 260 ? 20 : 30);
     const size = { width: innerWidth, height: bounds.height || Math.min(bounds.maxHeight || 960, ideal) };
     if (JSON.stringify(size) !== lastSize) {
       lastSize = JSON.stringify(size);
@@ -272,8 +506,22 @@
   }
   function controls() {
     const disabled = !interactive();
-    for (const button of [home, rotateLeft, rotateRight, ...Object.values(keys)]) button.disabled = disabled;
+    stopTest.hidden = !(physical() && live?.testID);
+    stopTest.disabled = disabled || live?.stoppingTest === live?.testID;
+    mouse.hidden = !stopTest.hidden;
+    for (const button of [home, rotateLeft, rotateRight, ...Object.values(keys)]) button.disabled = disabled || physical();
+    back.disabled = recents.disabled = disabled || !android();
     capture.disabled = disabled || live.capturing;
+    if (physical()) {
+      const enabled = !!live?.mouse, pending = !!live?.switchingMouse;
+      const usb = live?.stream === 'usb';
+      mouse.disabled = disabled || pending || live.testing || (!enabled && !usb);
+      mouse.setAttribute('aria-pressed', String(enabled));
+      mouse.title = mouse.ariaLabel = enabled ? '关闭真机鼠标控制' :
+        usb ? '安装并启动签名的 XCUITest 运行器，启用点按和滑动' : '鼠标控制需要 USB 实时镜像';
+      $('#mouseLabel').textContent = pending ? '连接中…' : enabled ? '鼠标已开' : '启用鼠标';
+      screen.style.cursor = enabled ? 'crosshair' : 'default';
+    } else screen.style.cursor = 'default';
   }
   function state(kind, message = '') {
     document.body.dataset.state = kind;
@@ -283,7 +531,8 @@
     if (kind !== 'live') feedbackMessage();
     controls();
     power.title = power.ariaLabel = { live: '关闭模拟器', off: '启动模拟器', idle: '连接模拟器', busy: message }[kind];
-    power.disabled = kind === 'busy' || disposed;
+    if (physical()) power.title = power.ariaLabel = kind === 'live' ? '断开真机镜像' : kind === 'idle' ? '连接真机镜像' : message;
+    power.disabled = kind === 'busy' || disposed || (!target && ready);
     resize();
   }
 
@@ -306,27 +555,31 @@
   }
   function detach(message = '已断开连接') {
     const old = clearView('idle', message);
-    if (old) pendingClose = viewer({ op: 'close', session: old.session }, 1500).catch(() => {});
+    if (old) pendingClose = closeSession(old.session);
     return pendingClose;
   }
   function shutdown() {
     if (!live?.drawn || !active()) return;
     receivedResult = true;
     const old = clearView('busy', '正在关机…');
-    const attempt = generation;
-    pendingClose = viewer({ op: 'shutdown', session: old.session }, 55000).then(result => {
-      if (attempt !== generation) return;
+    const tab = currentTab();
+    tab.stopping = true;
+    viewer({ op: 'shutdown', session: old.session }, 55000).then(result => {
       const device = result.structuredContent;
-      if (device?.state !== 'Shutdown' || device.udid !== target) throw new Error();
-      state('off', '已关机');
+      if (device?.state !== 'Shutdown' || device.udid !== tab.device.udid) throw new Error();
+      tab.off = true;
+      if (tab === currentTab()) state('off', '已关机');
     }).catch(() => {
-      if (attempt !== generation) return;
-      state('idle', '无法确认关机状态，请点电源键重新连接。');
-      return viewer({ op: 'close', session: old.session }, 1500).catch(() => {});
-    });
+      tab.error = '无法确认关机状态，请点电源键重新连接。';
+      if (tab === currentTab()) state('idle', tab.error);
+      return closeSession(old.session);
+    }).finally(() => { tab.stopping = false; });
   }
   function fail(connection, error) {
-    if (connection === live) detach(error.message);
+    if (connection !== live) return;
+    const tab = currentTab();
+    if (tab) tab.error = error.message;
+    detach(error.message);
   }
   async function connect(udid = target) {
     if (!ready || disposed) return;
@@ -337,34 +590,67 @@
     const booting = document.body.dataset.state === 'off';
     const closing = detach();
     const attempt = generation;
-    state('busy', booting ? '正在开机…' : '正在连接…');
+    let tab = currentTab();
+    if (!tab && udid) {
+      tab = { device: { udid, name: '正在连接', os: '' } };
+      tabs.set(keyOf(udid), tab);
+      renderTabs();
+    }
+    if (tab) {
+      tab.opening = true;
+      tab.off = false;
+      tab.error = '';
+    }
+    const cancelled = () => disposed || (tab ? tabs.get(keyOf(udid)) !== tab || !tab.opening : attempt !== generation);
+    state('busy', booting || (android() && tab.device.state === 'Shutdown') ? '正在开机…' : '正在连接…');
     await closing;
-    if (attempt !== generation) return;
+    if (cancelled()) return;
     try {
       const result = await viewer(udid ? { op: 'connect', udid } : { op: 'connect' }, 180000);
       const device = result.structuredContent;
       const session = result._meta?.session;
-      if (typeof session !== 'string' || !session) throw new Error('未收到模拟器会话，请重新连接。');
-      if (attempt !== generation || typeof device?.udid !== 'string' || !device.udid ||
-          (udid && device.udid.toLowerCase() !== udid.toLowerCase())) {
-        viewer({ op: 'close', session }, 1500).catch(() => {});
-        if (attempt === generation) throw new Error('设备不匹配，请重新选择模拟器。');
+      if (typeof session !== 'string' || !session) throw new Error('未收到设备会话，请重新连接。');
+      if (cancelled() || typeof device?.udid !== 'string' || !device.udid ||
+          (udid && keyOf(device.udid) !== keyOf(udid))) {
+        closeSession(session);
+        if (!cancelled()) throw new Error('设备不匹配，请重新选择。');
         return;
       }
-      target = device.udid;
-      const tablet = /ipad/i.test(device.name) || /ipados/i.test(device.os) ? true
-        : /iphone|ipod/i.test(device.name) ? false : null;
-      live = { session, tablet, mini: /ipad\s*mini/i.test(device.name),
+      if (!tab) {
+        target = device.udid;
+        tab = {};
+        tabs.set(keyOf(target), tab);
+      }
+      tab.device = device;
+      tab.opening = false;
+      const model = device.model || device.name;
+      const tablet = /ipad/i.test(model) || /ipados/i.test(device.os) ? true
+        : /iphone|ipod/i.test(model) ? false : null;
+      const connection = { session, tablet, mini: /ipad\s*mini/i.test(model),
                rotation: validAngle(result._meta.rotation) ? result._meta.rotation : 0,
                revision: 0, rotating: false, nextRotation: null, capturing: false,
                legacyFrames: result._meta.frameBounds !== true,
                frameIDs: result._meta.frameIDs === true, frameID: 0,
                queue: [], sending: false, touch: null, drawn: false };
-      $('#device').textContent = device.name;
-      $('#os').textContent = device.os;
+      if (tab !== currentTab()) {
+        tab.parked = connection;
+        connection.pausedAt = Date.now();
+        viewer({ op: 'pause', session }).catch(() => {});
+        return;
+      }
+      target = device.udid;
+      live = connection;
+      renderTabs();
       state('busy', '正在获取画面…');
     } catch (error) {
-      if (generation === attempt) detach(error.message);
+      if (cancelled()) return;
+      if (tab) {
+        tab.opening = false;
+        tab.error = error.message;
+        if (tab !== currentTab()) return;
+      }
+      detach(error.message);
+      if (!udid) showPicker();
     }
   }
 
@@ -375,10 +661,10 @@
     frameID = frameTimer = fastUntil = 0;
   }
   function scheduleFrame() {
-    if (!live || live.rotating || !active() || !availableWidth || !availableHeight || fetching || frameID || frameTimer) return;
+    if (!live || live.rotating || !active() || !availableWidth || !availableHeight || live.fetching || frameID || frameTimer) return;
     const now = performance.now();
     // While touching, budget from the start of the last request, not its decode time.
-    if (now < fastUntil) {
+    if (live.stream === 'usb' || live.streaming || now < fastUntil) {
       frameTimer = setTimeout(frame, Math.max(0, 1000 / 60 - (now - frameStarted)));
     } else {
       frameID = requestAnimationFrame(frame);
@@ -392,10 +678,10 @@
   }
   async function frame() {
     frameTimer = frameID = 0;
-    if (!live || live.rotating || !active() || !availableWidth || !availableHeight || fetching) return;
+    if (!live || live.rotating || !active() || !availableWidth || !availableHeight || live.fetching) return;
     const connection = live, revision = connection.revision;
     const obsolete = () => connection !== live || revision !== connection.revision || !active();
-    fetching = true;
+    connection.fetching = true;
     frameStarted = performance.now();
     let bitmap;
     try {
@@ -408,8 +694,32 @@
         args.height = pixels(availableHeight);
         if (connection.frameIDs) args.since = connection.drawn ? connection.frameID : 0;
       }
-      const { _meta } = await viewer(args, 10000);
+      const { _meta } = await viewer(args, physical() ? 23000 : 10000);
       if (obsolete()) return;
+      if (android()) {
+        connection.streaming = _meta?.streaming === true;
+        const label = _meta?.stream === 'adb' ? 'ADB 低速预览' : currentTab().device.os;
+        if ($('#os').textContent !== label) $('#os').textContent = label;
+      }
+      if (physical()) {
+        const stream = _meta?.stream, testing = !!_meta?.testing;
+        const enabled = !testing && stream === 'usb' && (connection.switchingMouse ? connection.mouse : !!_meta?.mouse);
+        const progress = testing && _meta?.testProgress;
+        const testID = progress?.id;
+        if (connection.stream !== stream || connection.testing !== testing || connection.mouse !== enabled || connection.testID !== testID) {
+          if (connection.mouse && !enabled) cancelTouch();
+          Object.assign(connection, { stream, testing, mouse: enabled, testID });
+          controls();
+        }
+        const label = testID ? (connection.stoppingTest === testID ? '正在停止…' :
+          (progress.step ? '测试 ' + progress.step + '/' + progress.total : '准备测试') + ' · ' + progress.seconds + 's')
+          : testing ? '真机测试中' : stream === 'usb' ? 'USB 实时' : '低速预览';
+        if ($('#os').textContent !== label) $('#os').textContent = label;
+        if (_meta?.testResult && connection.lastResult !== _meta.testResult.id) {
+          connection.lastResult = _meta.testResult.id;
+          feedbackMessage(_meta.testResult.message);
+        }
+      }
       const rotation = validAngle(_meta?.rotation) ? _meta.rotation : connection.nextRotation ?? connection.rotation;
       const rotated = rotation !== connection.rotation || connection.nextRotation != null;
       if (rotated && connection.nextRotation == null) {
@@ -465,15 +775,73 @@
       fail(connection, error);
     } finally {
       bitmap?.close();
-      fetching = false;
+      connection.fetching = false;
       scheduleFrame();
     }
+  }
+
+  stopTest.onclick = async () => {
+    if (stopTest.disabled || !live?.testID || !physical()) return;
+    const connection = live, testID = connection.testID;
+    connection.stoppingTest = testID;
+    controls();
+    try {
+      await viewer({ op: 'stopTest', session: connection.session, testID });
+    } catch (error) {
+      if (connection.testID !== testID) return;
+      connection.stoppingTest = null;
+      if (connection === live) { controls(); feedbackMessage(error.message); }
+    }
+  };
+
+  // A signed XCTest session stays connected over USB. One complete gesture
+  // goes to the phone on release, so cancelled drags cannot become taps.
+  mouse.onclick = async () => {
+    if (!physical() || !interactive() || mouse.disabled) return;
+    const connection = live, enable = !connection.mouse;
+    cancelTouch();
+    connection.switchingMouse = true;
+    controls();
+    if (enable) feedbackMessage('正在启动真机控制，首次签名需要一些时间…');
+    try {
+      const result = await viewer({ op: enable ? 'mouseStart' : 'mouseStop', session: connection.session }, 85000);
+      if (!result.structuredContent?.ok) throw new Error('未收到鼠标连接确认。');
+      connection.mouse = enable;
+      if (live === connection) feedbackMessage(enable ? '可以直接点击、拖动和滚动了' : '鼠标控制已关闭');
+    } catch (error) {
+      if (live === connection) feedbackMessage(error.message);
+    } finally {
+      connection.switchingMouse = false;
+      if (live === connection) controls();
+    }
+  };
+  async function stroke(connection, op, point) {
+    if (op === 'down') {
+      connection.startPoint = { ...point, wheel: connection.touch?.id == null, time: performance.now() };
+      return;
+    }
+    if (op !== 'up' || !connection.startPoint) return;
+    const { x, y, time, wheel } = connection.startPoint;
+    connection.startPoint = null;
+    if (!connection.mouse || connection.strokePending || !interactive()) return;
+    const elapsed = (performance.now() - time) / 1000;
+    const swipe = Math.hypot(x - point.x, y - point.y) > .008;
+    if (wheel && !swipe) return;
+    const duration = swipe ? Math.min(.35, Math.max(.09, elapsed)) : elapsed > .4 ? Math.min(2, elapsed) : .05;
+    connection.strokePending = true;
+    try {
+      await viewer({ op: 'stroke', session: connection.session, x, y,
+                     ex: swipe ? point.x : x, ey: swipe ? point.y : y, duration }, 7000);
+    } catch (error) {
+      if (live === connection) feedbackMessage(error.message);
+    } finally { connection.strokePending = false; }
   }
 
   // Preserve down/up order and only keep the most recent unsent move.
   async function input(op, point) {
     const connection = live;
     if (!connection?.drawn) return;
+    if (physical()) return stroke(connection, op, point);
     fastUntil = performance.now() + 230;
     if (frameID) {
       cancelAnimationFrame(frameID);
@@ -502,6 +870,7 @@
     dot.hidden = true;
     const touch = connection.touch;
     connection.touch = null;
+    connection.startPoint = null;
     connection.queue.length = 0;
     if (touch?.timer) clearTimeout(touch.timer);
     if (touch?.id != null && screen.hasPointerCapture(touch.id)) screen.releasePointerCapture(touch.id);
@@ -550,7 +919,7 @@
   }
   async function control(op, params = {}) {
     if (!interactive() || (op === 'capture' && live.capturing)) return;
-    const connection = live;
+    const connection = live, controlAttempt = generation;
     // The device also releases the current finger on a hardware key or Home.
     if (op !== 'capture') cancelTouch(connection);
     if (op === 'rotate') {
@@ -561,8 +930,8 @@
     if (op === 'capture') connection.capturing = true;
     controls();
     try {
-      const result = await viewer({ op, session: connection.session, ...params }, 10000);
-      if (connection !== live) return;
+      const result = await viewer({ op, session: connection.session, ...params }, physical() ? 23000 : 10000);
+      if (connection !== live || generation !== controlAttempt) return;
       const data = result.structuredContent;
       if (op === 'rotate') {
         if (!validAngle(data?.rotation)) throw new Error('未收到屏幕方向。');
@@ -572,12 +941,12 @@
         feedbackMessage('截屏已保存到「图片 / 模拟器截屏」');
       }
     } catch {
-      if (connection === live) {
+      if (connection === live && generation === controlAttempt) {
         feedbackMessage(op === 'capture' ? '截屏失败，请重试。' :
                         op === 'rotate' ? '旋转失败，请重试。' : '按键操作失败，请重试。');
       }
     } finally {
-      if (connection === live) {
+      if (connection === live && generation === controlAttempt) {
         if (op === 'rotate') connection.rotating = false;
         if (op === 'capture') connection.capturing = false;
         controls();
@@ -597,6 +966,11 @@
   screen.oncontextmenu = event => event.preventDefault();
   screen.onpointerdown = event => {
     if (!interactive() || event.button !== 0 || !event.isPrimary) return;
+    if (physical() && (!live.mouse || live.switchingMouse || live.strokePending)) {
+      if (!live.mouse) feedbackMessage(mouse.title);
+      else if (live.strokePending) feedbackMessage('上一个手势还在执行');
+      return;
+    }
     event.preventDefault();
     if (live.touch) cancelTouch();
     screen.setPointerCapture(event.pointerId);
@@ -619,6 +993,7 @@
   screen.addEventListener('wheel', event => {
     event.preventDefault();
     if (!interactive() || live.touch?.id != null || event.ctrlKey) return;
+    if (physical() && (!live.mouse || live.switchingMouse || live.strokePending)) return;
     const rect = screen.getBoundingClientRect();
     const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect.height * .8 : 1;
     const dx = event.deltaX * scale / rect.width, dy = event.deltaY * scale / rect.height;
@@ -638,19 +1013,53 @@
       live.touch = null;
       input('up', touch.point);
     };
-    if (x !== clamp(x) || y !== clamp(y)) end();
+    if (x !== clamp(x) || y !== clamp(y) || (physical() && performance.now() - live.startPoint.time > 130)) end();
     else touch.timer = setTimeout(end, 54);
   }, { passive: false });
 
+  async function resume() {
+    if (!live) return;
+    const connection = live, tab = currentTab();
+    const expired = connection.pausedAt && Date.now() - connection.pausedAt > 110000;
+    connection.pausedAt = 0;
+    if (!expired) {
+      if (!connection.drawn) state('busy', '正在恢复画面…');
+      else scheduleFrame();
+      return;
+    }
+    // The service reaps idle sessions. Re-check power before reconnecting,
+    // so switching back will not inadvertently boot a powered-off simulator.
+    const closed = detach();
+    const attempt = generation;
+    state('busy', '正在恢复连接…');
+    try {
+      const result = await viewer({ op: 'devices' }, 20000);
+      await closed;
+      if (generation !== attempt) return;
+      const row = result.structuredContent.devices.find(d => keyOf(d.udid) === keyOf(target));
+      if (!row) throw new Error('设备已离线，请检查连接。');
+      if (row.state === 'Shutdown') {
+        tab.off = true;
+        state('off', '已关机');
+      } else connect();
+    } catch (error) {
+      if (generation === attempt) state('idle', error.message);
+    }
+  }
   function visibility() {
     if (active()) {
       if (waitingForDisplay) connect();
-      else scheduleFrame();
+      else resume();
     }
     else {
       stopFrames();
       stopTurn(live);
       cancelTouch();
+      if (live) {
+        live.pausedAt = Date.now();
+        live.revision++;
+        viewer({ op: 'pause', session: live.session }).catch(() => {});
+      }
       if (live?.drawn) {
         live.drawn = false;
         live.lastJpeg = null;
@@ -660,7 +1069,10 @@
   }
   function teardown() {
     disposed = true;
-    return detach();
+    const closing = [detach()];
+    for (const tab of tabs.values()) if (tab.parked) closing.push(closeSession(tab.parked.session));
+    tabs.clear();
+    return Promise.all(closing);
   }
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('blur', () => cancelTouch());
@@ -668,13 +1080,16 @@
   new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; visibility(); }).observe(stage);
   home.onclick = () => control('home');
+  back.onclick = () => control('button', { button: 'back' });
+  recents.onclick = () => control('button', { button: 'recents' });
   rotateLeft.onclick = () => control('rotate', { direction: 'left' });
   rotateRight.onclick = () => control('rotate', { direction: 'right' });
   capture.onclick = () => control('capture');
   for (const [button, key] of Object.entries(keys)) key.onclick = () => control('button', { button });
   power.onclick = () => {
     if (power.disabled || disposed) return;
-    if (live) shutdown();
+    if (live && physical()) closeTab(currentTab());
+    else if (live) shutdown();
     else if (ready) connect();
     else initialize();
   };
@@ -697,17 +1112,26 @@
     else if (id !== undefined) post({ id, error: { code: -32601, message: 'Method not found' } });
     else if (ready && !disposed) {
       if (method === 'ui/notifications/host-context-changed') updateContext(params);
-      if (method === 'ui/notifications/tool-cancelled') { receivedResult = true; detach('连接已取消'); }
+      if (method === 'ui/notifications/tool-cancelled') {
+        receivedResult = true;
+        if (currentTab()) currentTab().opening = false;
+        detach('连接已取消');
+      }
       if (method === 'ui/notifications/tool-input' && autoStart) {
         if (typeof params?.arguments?.udid === 'string') target = params.arguments.udid;
+      }
+      if (method === 'ui/notifications/tool-result' && receivedResult) {
+        const id = params?.structuredContent?.udid;
+        if (params?.structuredContent?.mode === 'sidebar' && typeof id === 'string' && id && keyOf(id) !== keyOf(target)) select({ udid: id, name: '正在连接', os: '' });
+        return;
       }
       if (method === 'ui/notifications/tool-result' && !receivedResult) {
         receivedResult = true;
         if (params?.isError) return void detach(toolError(params).message);
         const udid = params?.structuredContent?.udid;
-        if (typeof udid === 'string' && udid && target.toLowerCase() !== udid.toLowerCase()) {
-          target = udid;
-          connect();
+        if (typeof udid === 'string' && udid && keyOf(target) !== keyOf(udid)) {
+          if (currentTab()) select({ udid, name: '正在连接', os: '' });
+          else { target = udid; connect(); }
         } else if (autoStart) connect();
       }
     }
@@ -718,7 +1142,7 @@
     try {
       const init = await request('ui/initialize', {
         protocolVersion: '2026-01-26',
-        appInfo: { name: 'ios-simulator', version: '3.0.0' },
+        appInfo: { name: 'ios-simulator', version: '3.5.0' },
         appCapabilities: { availableDisplayModes: ['fullscreen'] }
       }, 12000);
       if (disposed) return;

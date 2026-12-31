@@ -2,8 +2,9 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
-const { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } = require('node:fs');
+const { spawn, spawnSync } = require('node:child_process');
+const { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } = require('node:fs');
+const { createInterface } = require('node:readline');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const test = require('node:test');
@@ -15,7 +16,7 @@ const server = JSON.parse(read('.mcp.json')).mcpServers['ios-simulator'];
 const home = mkdtempSync(join(tmpdir(), 'simulator-protocol-'));
 test.after(() => rmSync(home, { recursive: true, force: true }));
 const marks = join(home, 'Library/Caches/CodexSimulatorPanel/sidebar-' + plugin.version);
-const uri = 'ui://ios-simulator/panel-v' + plugin.version;
+const uri = 'ui://ios-simulator/panel';
 const udid = '11111111-2222-3333-4444-abcdefABCDEF';
 const protocol = '2026-07-28';
 const _meta = { 'io.modelcontextprotocol/protocolVersion': protocol };
@@ -117,12 +118,12 @@ test('only the UI component can use the live viewer and device power command', (
   const action = tools.at(-1).inputSchema;
   assert.deepEqual(new Set(action.required), new Set(['udid', 'action']));
   assert.deepEqual(new Set(action.properties.action.enum),
-    new Set(['tap', 'drag', 'home', 'launch', 'screenshot', 'button', 'capture', 'rotate']));
+    new Set(['tap', 'drag', 'home', 'launch', 'screenshot', 'button', 'capture', 'rotate', 'test']));
   assert.deepEqual(action.properties.direction.enum, ['left', 'right']);
-  assert.deepEqual(action.properties.button.enum, ['lock', 'volumeUp', 'volumeDown']);
+  assert.deepEqual(action.properties.button.enum, ['lock', 'volumeUp', 'volumeDown', 'back', 'recents']);
 });
 
-test('sidebar entry and resource are lazy, versioned and use the local SVG', () => {
+test('sidebar entry uses a stable URI and the local SVG without opening a device', () => {
   const [init, listed, resources, templates, readResult, entry] = batch([
     rpc(0, 'initialize'), rpc(1, 'tools/list'), rpc(2, 'resources/list'),
     rpc(3, 'resources/templates/list'), rpc(4, 'resources/read', { uri, _meta }),
@@ -150,6 +151,35 @@ test('sidebar entry and resource are lazy, versioned and use the local SVG', () 
   assert.equal(entry._meta, undefined);
   assert.deepEqual(readdirSync(marks).sort(), ['entry-called', 'tools-listed', 'view-read']);
   for (const mark of readdirSync(marks)) assert.equal(statSync(join(marks, mark)).size, 0);
+});
+
+test('a running server still serves its own panel after the installer removes its directory', async t => {
+  const cwd = join(home, 'install'), backup = join(home, 'backup');
+  cpSync(root, cwd, { recursive: true });
+  const child = spawn(server.command, server.args, {
+    cwd, env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home }, stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  t.after(() => child.stdin.end());
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  let id = 0;
+  async function query(method, params) {
+    child.stdin.write(JSON.stringify(rpc(++id, method, params)) + '\n');
+    const reply = JSON.parse((await lines.next()).value);
+    assert.equal(reply.id, id);
+    return reply;
+  }
+  assert.equal((await query('initialize')).result.serverInfo.version, plugin.version);
+  renameSync(cwd, backup);
+  rmSync(backup, { recursive: true });
+  for (const address of [uri, uri + '-v3.2.0', uri + '-v3.4.0', uri + '-v3.6.1']) {
+    const result = await query('resources/read', { uri: address });
+    const [content] = result.result.contents;
+    assert.equal(content.uri, address);
+    assert.equal(content.text, read('assets/simulator.html'));
+  }
+  for (const suffix of ['-v', '-v3..0', '-v3.2.0/', '-v3.2.0\n', '-v3.2.0?file=x', '/../x']) {
+    assert.equal((await query('resources/read', { uri: uri + suffix })).error.code, -32602);
+  }
 });
 
 test('RPC errors preserve request IDs, reject malformed input and recover on the next line', () => {
@@ -221,5 +251,76 @@ test('pipelined small requests and large responses survive EOF with distinct str
   for (const [index, result] of results.entries()) {
     if (index % 32) assert.deepEqual(result, {});
     else assert.equal(result.contents[0].text, read('assets/simulator.html'));
+  }
+});
+
+test('physical UDIDs are explicit and test plans reject ambiguous targets and injected fields', () => {
+  const hardware = '00008150-0000123456789ABC';
+  const plan = { action: 'test', udid: hardware, bundle_id: 'local.qa.app', steps: [
+    { action: 'tapElement', element: 'Next', timeout: 1 }, { action: 'expect', element: 'Done', timeout: 15 },
+  ] };
+  const bad = [
+    call('simulator_window', { udid: hardware }), call('simulator_panel', { udid: hardware + '\n' }),
+    call('simulator_viewer', { op: 'devices', udid: hardware }),
+    ...[{ udid }, { steps: [] }, { steps: plan.steps.slice(0, 1) }, { steps: Array(13).fill(plan.steps[1]) },
+      { bundle_id: '--foo' }, { steps: [{ action: 'expect', element: '  ' }] },
+      ...[0, 16, true, '1', null].map(timeout => ({ steps: [{ ...plan.steps[1], timeout }] })),
+      { steps: [{ action: 'tap', x: 0, y: 0, timeout: 2 }, plan.steps[1]] },
+      ...[{ action: 'launch', bundle_id: 'other.app' }, { action: 'drag', x: 1, y: 0 },
+          { action: 'tap', x: true, y: 0 }, { action: 'tapElement', element: 'Next', udid }]
+        .map(step => ({ steps: [step, plan.steps[1]] }))].map(patch => call('simulator_action', { ...plan, ...patch })),
+  ];
+  const [entry, valid, ...rejected] = batch([call('simulator_panel', { udid: hardware }),
+    call('simulator_action', plan), ...bad].map((params,id) => rpc(id, 'tools/call', params)));
+  assert.equal(entry.structuredContent.udid, hardware);
+  assert.match(valid.content[0].text, /请先在侧栏打开/);
+  for (const result of rejected) {
+    assert.equal(result.isError, true);
+    assert.notDeepEqual(result, valid);
+  }
+});
+
+test('stopping a physical test requires the session and run UUID with no overrides', () => {
+  const stop = { op: 'stopTest', session: 'absent', testID: udid };
+  const [valid, ...invalid] = batch([stop, { ...stop, testID: undefined }, { ...stop, testID: 'invalid' },
+    { ...stop, udid }, { ...stop, action: 'test' }].map((args, id) => rpc(id, 'tools/call', call('simulator_viewer', args))));
+  assert.match(valid.content[0].text, /连接已结束/);
+  for (const result of invalid) {
+    assert.equal(result.isError, true);
+    assert.notDeepEqual(result, valid);
+  }
+});
+
+test('only the viewer can request mouse control and completed gestures, with no device override', () => {
+  const stroke = { op: 'stroke', session: 'missing', x: 0, y: 1, ex: .6, ey: .2, duration: .1 };
+  const request = (args) => call('simulator_viewer',args);
+  const [valid, ...invalid] = batch([request(stroke),
+    ...[{ duration: null }, { duration: undefined }, { x: true }, { ex: 2 }, { udid }, { extra: 1 },
+        { duration: 2.1 }].map(value => request({...stroke, ...value})),
+    request({op:'mouseStart', session:'missing', udid}), request({op:'mouseStop', session:'missing', x:0}),
+    call('simulator_action', {action:'stroke', udid}), call('simulator_action', {action:'mouseStart', udid}),
+  ].map((params,id)=>rpc(id,'tools/call',params)));
+  assert.match(valid.content[0].text, /连接已结束/);
+  for (const result of invalid) {
+    assert.equal(result.isError, true);
+    assert.notDeepEqual(result, valid);
+  }
+});
+
+test('Android AVDs require an explicit name and cannot enter iOS-only paths', () => {
+  const avd = 'android:Pixel_8-API.35';
+  const launch = {udid: avd, action: 'launch', bundle_id: 'org.example.my_app'};
+  const invalid = ['android:', 'android:-flag', 'android:../avd', 'android:qa\n', 'android:abc;foo',
+    'emulator-5554', '127.0.0.1:5555'].map(id => call('simulator_panel', {udid:id}));
+  invalid.push(call('simulator_window', {udid:avd}), call('simulator_action', {...launch, udid}),
+    call('simulator_action', {...launch, action:'test', steps:[{action:'expect',element:'OK'}]}),
+    call('simulator_action', {...launch, bundle_id:'org.example;echo'}));
+  const [panel, action, ...bad] = batch([call('simulator_panel',{udid:avd}),
+    call('simulator_action',launch), ...invalid].map((params,id) => rpc(id,'tools/call',params)));
+  assert.equal(panel.structuredContent.udid, avd);
+  assert.match(action.content[0].text, /请先在侧栏打开/);
+  for (const result of bad) {
+    assert.equal(result.isError, true);
+    assert.notDeepEqual(result, action);
   }
 });

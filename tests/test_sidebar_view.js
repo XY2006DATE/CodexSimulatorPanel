@@ -18,8 +18,11 @@ async function mount({ name = 'iPhone Air', capabilities = current, raw = false 
   const listen = (event, fn) => { events[event] = fn; };
   function element(key) {
     return elements[key] ||= {
-      clientWidth: 390, clientHeight: 850, offsetHeight: 36, hidden: key === '#touch' || key === 'canvas',
+      clientWidth: 390, clientHeight: 850, offsetHeight: 36, hidden: key === '#picker' || key === '#touch' || key === 'canvas',
       dataset: {}, style: { setProperty(k, v) { this[k] = v; } },
+      children: [], value: '', setAttribute(k, v) { this[k] = v; },
+      replaceChildren(...items) { this.children = items; },
+      append(...items) { this.children.push(...items); }, scrollIntoView() {}, focus() {},
       addEventListener: listen,
       getContext: () => ({ drawImage() { paints++; }, clearRect() {} }),
       setPointerCapture(id) { this.captured = id; },
@@ -37,8 +40,8 @@ async function mount({ name = 'iPhone Air', capabilities = current, raw = false 
   // Timers and animation frames advance independently. Never wait for wall-clock rendering.
   const host = { postMessage: message => messages.push(structuredClone(message)) };
   const env = {
-    parent: host, innerWidth: 402, devicePixelRatio: 2, performance: { now: () => now },
-    document: { querySelector: element, documentElement: element('html'), body: { dataset: {} },
+    Date: { now: () => now }, parent: host, innerWidth: 402, devicePixelRatio: 2, performance: { now: () => now },
+    document: { createElement: () => element(++serial), querySelector: element, documentElement: element('html'), body: { dataset: {} },
                 hidden: false, addEventListener: listen },
     addEventListener: listen, Blob, atob,
     createImageBitmap: async () => { decodes++; return { ...bitmap, close() {} }; },
@@ -302,10 +305,10 @@ test('the left rotation icon reflects the right arrow across the 24-unit viewBox
 
 test('toolbar and hardware buttons are labelled and send session-scoped commands', async () => {
   const v = await mount();
-  assert.equal(v.messages[0].params.appInfo.version, '3.0.0');
+  assert.equal(v.messages[0].params.appInfo.version, '3.5.0');
   const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)[1];
   const toolbar = [...header.matchAll(/<button\b[^>]*\bid="([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(toolbar, ['home', 'capture', 'rotateLeft', 'rotateRight', 'power']);
+  assert.deepEqual(toolbar, ['back', 'home', 'recents', 'mouse', 'stopTest', 'capture', 'rotateLeft', 'rotateRight', 'power']);
   assert.doesNotMatch(html, /id="reconnect"|#reconnect\b/);
   assert.equal(v.elements['#reconnect'], undefined);
   for (const name of [...toolbar, 'volumeUp', 'volumeDown', 'lock']) {
@@ -583,4 +586,287 @@ test('failed, timed out or mismatched shutdown cannot announce success or automa
     assert.equal(v.args('connect').udid, 'abc');
     assert.equal(v.calls('connect').length, 2);
   }
+});
+
+const tablet = { udid: 'def', name: 'iPad', os: 'iOS 27.2', state: 'Booted' };
+const real = { udid: '12345678-1234567890123456', name: 'QA Phone', os: 'iOS 27.3', kind: 'physical', state: 'Paired' };
+const tabAt = (v, index) => v.elements['#tabs'].children[index].children;
+async function choose(v, device) {
+  v.elements['#add'].onclick();
+  await v.reply('devices', { structuredContent: { devices: [device] } });
+  v.elements['#list'].children.at(-1).onclick();
+  await settle();
+}
+async function finishConnect(v, device, session = 'two') {
+  await v.reply('connect', { structuredContent: device, _meta: { ...current, session } });
+  assert.equal(v.animate().session, session);
+  await v.image();
+}
+
+test('switching keeps sessions, cancels touches and isolates late frames and tab close', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  v.animate();
+  const stale = v.calls('frame').at(-1).id;
+  v.pointer('down');
+  await choose(v, tablet);
+  assert.equal(v.args('cancel').session, 'one');
+  assert.equal(v.args('pause').session, 'one');
+  assert.equal(v.args('connect').udid, tablet.udid);
+  await finishConnect(v, tablet);
+  await v.send({ id: stale, result: { _meta: { jpeg: 'AQID', width: 100, height: 200 } } });
+  assert.deepEqual(v.counts(), [2, 2]);
+  tabAt(v, 0)[0].onclick();
+  assert.equal(v.animate().session, 'one');
+  await v.image();
+  assert.equal(v.calls('connect').length, 2);
+  tabAt(v, 0)[1].onclick();
+  assert.equal(v.args('close').session, 'one');
+  assert.equal(v.animate().session, 'two');
+  await v.image();
+  tabAt(v, 0)[1].onclick();
+  assert.equal(v.args('close').session, 'two');
+  assert.equal(v.calls('shutdown').length, 0);
+  assert.equal(v.elements['#picker'].hidden, false);
+  assert.equal(v.elements['#tabs'].children.length, 0);
+});
+
+test('closing during boot releases late connections, closing background tabs leaves foreground intact', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, tablet);
+  tabAt(v, 0)[0].onclick();
+  tabAt(v, 1)[1].onclick();
+  await v.reply('connect', { structuredContent: tablet, _meta: { ...current, session: 'late' } });
+  assert.equal(v.args('close').session, 'late');
+  assert.equal(v.animate().session, 'one');
+  await v.image();
+  checkPower(v, 'live');
+  await choose(v, tablet);
+  await finishConnect(v, tablet);
+  tabAt(v, 0)[1].onclick();
+  assert.equal(v.args('close').session, 'one');
+  assert.equal(v.animate().session, 'two');
+  assert.equal(v.calls('shutdown').length, 0);
+});
+
+test('a delayed power confirmation stays with the tab that requested it', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, tablet);
+  await finishConnect(v, tablet);
+  press(v, 'power');
+  tabAt(v, 0)[0].onclick();
+  v.animate(); await v.image();
+  await v.reply('shutdown', { structuredContent: { udid: tablet.udid, state: 'Shutdown' } });
+  checkPower(v, 'live');
+  tabAt(v, 1)[0].onclick();
+  checkPower(v, 'off');
+  assert.equal(v.calls('connect').length, 2);
+});
+
+test('physical mirror suppresses HID, shows XCUITest progress and disconnects without powering off', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, real);
+  await finishConnect(v, real);
+  assert.equal(v.elements['#power'].title, '断开真机镜像');
+  for (const key of ['lock', 'home', 'rotateLeft']) assert.equal(v.elements['#' + key].disabled, true);
+  v.pointer('down');
+  assert.equal(v.calls('down').length, 0);
+  v.animate();
+  await v.reply('frame', { _meta: { frameID: 1, unchanged: true, testing: true } });
+  assert.equal(v.elements['#os'].textContent, '真机测试中');
+  press(v, 'power');
+  assert.equal(v.args('close').session, 'two');
+  assert.equal(v.calls('shutdown').length, 0);
+  assert.equal(v.animate().session, 'one');
+});
+
+test('physical tests update on unchanged frames, stop only the displayed run and leave the mirror connected', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, real);
+  await finishConnect(v, real);
+  const stop = v.elements['#stopTest'], mouse = v.elements['#mouse'];
+  const tick = async meta => {
+    v.animate();
+    await v.reply('frame', { _meta: { frameID: 1, unchanged: true, stream: 'snapshot', ...meta } });
+  };
+  const progress = (id, step) => tick({ testing: true, testProgress: { id, step, total: 3, seconds: 9 } });
+  await progress('first', 0);
+  assert.equal(v.elements['#os'].textContent, '准备测试 · 9s');
+  assert.equal(mouse.hidden, true);
+  assert.equal(stop.hidden, false);
+  await progress('first', 2);
+  assert.equal(v.elements['#os'].textContent, '测试 2/3 · 9s');
+  stop.onclick(); stop.onclick();
+  assert.deepEqual(v.args('stopTest'), { op: 'stopTest', session: 'two', testID: 'first' });
+  assert.equal(v.calls('stopTest').length, 1);
+  assert.equal(stop.disabled, true);
+  await progress('second', 1);
+  await v.reply('stopTest', { isError: true, content: [{ type: 'text', text: '过期' }] });
+  assert.equal(stop.disabled, false);
+  const testResult = { id: 'second', message: '真机测试通过 · 共 3 步' };
+  await tick({ testResult });
+  assert.equal(v.elements['#feedback'].textContent, testResult.message);
+  assert.equal(stop.hidden, true);
+  assert.equal(mouse.hidden, false);
+  assert.equal(v.calls('close').length, 0);
+  v.advance(3100);
+  await tick({ testResult });
+  assert.equal(v.elements['#feedback'].hidden, true);
+});
+
+test('teardown releases parked and active sessions', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, tablet);
+  await finishConnect(v, tablet);
+  await v.send({ method: 'ui/resource-teardown', id: 'end' });
+  assert.deepEqual(v.calls('close').map(call => call.params.arguments.session).sort(), ['one', 'two']);
+  for (const call of v.calls('close')) await v.send({ id: call.id, result: {} });
+  assert.equal(v.messages.at(-1).id, 'end');
+});
+
+test('after idle reaping a tab checks system state before reconnecting', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, tablet);
+  await finishConnect(v, tablet);
+  v.advance(121000);
+  tabAt(v, 0)[0].onclick();
+  await v.reply('close');
+  await v.reply('devices', { structuredContent: { devices: [{ udid: 'abc', state: 'Shutdown' }] } });
+  checkPower(v, 'off');
+  assert.equal(v.calls('connect').length, 2);
+  assert.equal(v.calls('shutdown').length, 0);
+});
+
+async function usbMirror() {
+  const v = await mount();
+  v.animate(); await v.image();
+  await choose(v, real);
+  await finishConnect(v, real);
+  assert.equal(v.elements['#mouse'].disabled, true);
+  v.animate();
+  await v.reply('frame', { _meta: { frameID: 1, unchanged: true, stream: 'usb', mouse: false } });
+  assert.equal(v.elements['#os'].textContent, 'USB 实时');
+  press(v, 'mouse');
+  assert.deepEqual(v.args('mouseStart'), { op: 'mouseStart', session: 'two' });
+  assert.equal(v.elements['#mouse'].disabled, true);
+  await v.reply('mouseStart', { structuredContent: { ok: true } });
+  assert.equal(v.elements['#mouse']['aria-pressed'], 'true');
+  return v;
+}
+
+test('USB gestures send one normalized stroke on release, with no simulator HID or accidental repeats', async () => {
+  const v = await usbMirror();
+  v.pointer('down'); v.pointer('up');
+  assert.deepEqual(v.args('stroke'), { op: 'stroke', session: 'two', x: .5, y: .5, ex: .5, ey: .5, duration: .05 });
+  v.pointer('down'); v.pointer('up');
+  assert.equal(v.calls('stroke').length, 1);
+  await v.reply('stroke', { structuredContent: { ok: true } });
+  v.pointer('down', .25, .75);
+  v.pointer('move', .25, .45);
+  v.advance(180);
+  assert.equal(v.calls('stroke').length, 1);
+  v.pointer('up', .75, .125);
+  assert.deepEqual(v.args('stroke'), { op: 'stroke', session: 'two', x: .25, y: .75, ex: .75, ey: .125, duration: .18 });
+  for (const op of ['down', 'move', 'up']) assert.equal(v.calls(op).length, 0);
+  await v.reply('stroke');
+  press(v, 'mouse');
+  await v.reply('mouseStop', { structuredContent: { ok: true } });
+  assert.equal(v.elements['#mouse']['aria-pressed'], 'false');
+  v.pointer('down'); v.pointer('up');
+  assert.equal(v.calls('stroke').length, 2);
+});
+
+test('USB wheel merges motion and never turns a tiny scroll into a tap', async () => {
+  const v = await usbMirror();
+  const { width, height, left, top } = v.canvas.getBoundingClientRect();
+  const wheel = deltaY => v.events.wheel({ type: 'wheel', clientX: left + width / 2, clientY: top + height / 2,
+                                          deltaX: 0, deltaY, deltaMode: 0, preventDefault() {} });
+  wheel(1);
+  v.advance(75);
+  assert.equal(v.calls('stroke').length, 0);
+  wheel(height / 8); v.advance(24); wheel(height / 8); v.advance(60);
+  assert.equal(v.calls('stroke').length, 1);
+  assert.equal(v.args('stroke').ey, .25);
+});
+
+test('USB control is cancelled on switch and disabled on loss of video', async () => {
+  const v = await usbMirror();
+  v.pointer('down');
+  tabAt(v, 0)[0].onclick();
+  v.pointer('up');
+  assert.equal(v.calls('stroke').length, 0);
+  assert.equal(v.args('pause').session, 'two');
+  v.animate(); await v.image();
+  tabAt(v, 1)[0].onclick();
+  v.advance(20);
+  await v.reply('frame', { _meta: { frameID: 2, jpeg: 'AQID', stream: 'snapshot', mouse: false } });
+  assert.equal(v.elements['#os'].textContent, '低速预览');
+  assert.equal(v.elements['#mouse'].disabled, true);
+  v.pointer('down'); v.pointer('up');
+  assert.equal(v.calls('stroke').length, 0);
+});
+
+test('failure starting mouse control leaves the USB video and retry available', async () => {
+  const v = await usbMirror();
+  press(v, 'mouse');
+  await v.reply('mouseStop', { structuredContent: { ok: true } });
+  press(v, 'mouse');
+  await v.reply('mouseStart', { isError: true, content: [{type: 'text', text: '请先解锁手机。'}] });
+  assert.equal(v.elements['#feedback'].textContent, '请先解锁手机。');
+  assert.equal(v.elements['#mouse'].disabled, false);
+  assert.equal(v.calls('close').length, 0);
+  assert.equal(v.env.document.body.dataset.state, 'live');
+});
+
+test('Android AVDs share iOS tabs while navigation keys and fallback preview stay local', async () => {
+  const v = await mount();
+  v.animate(); await v.image();
+  const android = { udid: 'android:Pixel_API_35', kind: 'android', state: 'Booted', name: 'Pixel', os: 'Android 15' };
+  v.elements['#add'].onclick();
+  await v.reply('devices', { structuredContent: { devices: [
+    android, { ...android, name: 'Missing', udid: 'android:missing', state: 'MissingImage' }, tablet,
+  ] } });
+  v.elements['#search'].value = '安卓';
+  v.elements['#search'].oninput();
+  const [section, phone, missing] = v.elements['#list'].children;
+  assert.equal(section.textContent, 'Android 模拟器');
+  assert.equal(missing.disabled, true);
+  assert.equal(missing.children[0].textContent, '缺少系统镜像');
+  phone.onclick(); await settle();
+  assert.equal(v.args('connect').udid, android.udid);
+  await finishConnect(v, android);
+  assert.equal(v.env.document.body.dataset.android, 'true');
+  assert.equal(v.canvas.ariaLabel, 'Android 模拟器屏幕');
+  assert.equal(tabAt(v, 1)[0].textContent, 'Android · Pixel');
+  for (const button of ['back', 'recents']) {
+    assert.equal(v.elements['#' + button].disabled, false);
+    press(v, button);
+    assert.deepEqual(v.args('button'), { op: 'button', session: 'two', button });
+    await v.reply('button', { structuredContent: { ok: true } });
+  }
+  v.animate();
+  const before = v.calls('frame').length;
+  await v.reply('frame', { _meta: { unchanged: true, frameID: 1, stream: 'grpc', streaming: true } });
+  assert.equal(v.frames.size, 0);
+  v.advance(17);
+  assert.equal(v.calls('frame').length, before + 1);
+  await v.reply('frame', { _meta: { unchanged: true, frameID: 1, stream: 'adb' } });
+  assert.equal(v.frames.size, 1);
+  assert.equal(v.elements['#os'].textContent, 'ADB 低速预览');
+  v.pointer('down');
+  assert.equal(v.args('down').session, 'two');
+  tabAt(v, 0)[0].onclick();
+  assert.equal(v.args('cancel').session, 'two');
+  assert.equal(v.env.document.body.dataset.android, 'false');
+  v.animate(); await v.image();
+  assert.equal(v.elements['#back'].disabled, true);
+  tabAt(v, 1)[1].onclick();
+  assert.equal(v.args('close').session, 'two');
+  assert.equal(v.calls('shutdown').length, 0);
 });

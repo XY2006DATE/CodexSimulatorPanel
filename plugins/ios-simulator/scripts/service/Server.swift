@@ -105,6 +105,7 @@ enum Server {
             catch { fputs(error.localizedDescription + "\n", stderr); exit(1) }
             return
         }
+        MCP.prepareResources()
         let sidebar = Sidebar()
         let transport = Transport(sidebar)
         let reap = DispatchSource.makeTimerSource(queue: .main)

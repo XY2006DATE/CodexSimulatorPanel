@@ -1,5 +1,12 @@
 # Development log
 
+## 3.5.0 · 2026-12-31
+
+- Added multi-device tabs with a shared hover background, Android AVD support, paired iPhone and iPad mirroring, mouse control and signed UI tests with progress and cancellation.
+- Android streams the latest frame over HTTP/2 with separate touch and screenshot connections. Fixed drag cancellation during frame refresh. ADB provides a fallback.
+- The running service keeps its panel in memory and accepts older versioned URIs. A regression test removes the original install directory before requesting the view again.
+- Four Swift checks and 43 Node tests passed, including the browser hover check. Local device checks covered Android 15, iOS 27.2 simulation and a USB iPhone with a temporary test app. The desktop host must reload older services to pick up this version.
+
 ## 3.0.0 · 2026-12-25
 
 First public source release of the macOS simulator sidebar, published under MIT. The package includes a Swift MCP service, Objective-C simulator adapters, the sidebar view, a local skill and optional AppKit windows. The sidebar has independent queues for screen rendering and touch dispatch. Both use the same stdio connection.

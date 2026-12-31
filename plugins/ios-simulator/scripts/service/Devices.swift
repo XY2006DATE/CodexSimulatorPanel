@@ -87,7 +87,7 @@ struct Simctl {
                       let state = row["state"] as? String, ["Shutdown", "Booted", "Booting"].contains(state),
                       let id = row["udid"] as? String, UUID(uuidString: id) != nil,
                       let name = row["name"] as? String else { continue }
-                result.append(["udid": id, "name": name, "os": "iOS " + parts.joined(separator: "."), "state": state])
+                result.append(["kind": "simulator", "udid": id, "name": name, "os": "iOS " + parts.joined(separator: "."), "state": state])
             }
         }
         return result

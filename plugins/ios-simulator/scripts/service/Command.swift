@@ -18,7 +18,7 @@ enum Command {
         }
         let output: Any
         switch action {
-        case "devices" where options.isEmpty: output = try Devices.list()
+        case "devices" where options.isEmpty: output = try Devices.list() + Android().list()
         case "status" where options.isEmpty, "stop" where options.isEmpty:
             output = try ExternalWindow.status(stop: action == "stop")
         case "start":
@@ -26,7 +26,7 @@ enum Command {
             output = try ExternalWindow.start(options["udid"] as? String, mode: options["mode"] as? String ?? "split",
                                               compact: options["compact"] as? Bool ?? false)
         case "action":
-            guard options.count == 2, let uid = options["udid"] as? String, let json = options["event"] as? String,
+            guard options.count == 2, let uid = options["udid"] as? String, UUID(uuidString: uid) != nil, let json = options["event"] as? String,
                   let event = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? Object,
                   event["udid"] == nil else { throw usage }
             try MCP.validate("simulator_action", event.merging(["udid": uid]) { _, new in new })

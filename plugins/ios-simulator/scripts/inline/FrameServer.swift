@@ -140,12 +140,16 @@ final class Frames: FrameSource {
         guard let png = context.pngRepresentation(of: image, format: .RGBA8, colorSpace: space) else {
             throw Failure.message("截屏编码失败。")
         }
+        return try Frames.save(png, size: image.extent.size, prefix: "Simulator")
+    }
+
+    static func save(_ png: Data, size: CGSize, prefix: String) throws -> Object {
         let manager = FileManager.default
         let folder = manager.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/模拟器截屏", isDirectory: true)
         let date = DateFormatter()
         date.locale = Locale(identifier: "en_US_POSIX")
         date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let file = folder.appendingPathComponent("Simulator \(date.string(from: Date())) \(UUID().uuidString.prefix(8)).png")
+        let file = folder.appendingPathComponent("\(prefix) \(date.string(from: Date())) \(UUID().uuidString.prefix(8)).png")
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700])
@@ -153,7 +157,7 @@ final class Frames: FrameSource {
         } catch {
             throw Failure.message("截屏保存失败，请检查图片文件夹权限与剩余空间。")
         }
-        return ["path": file.path, "width": Int(image.extent.width), "height": Int(image.extent.height)]
+        return ["path": file.path, "width": Int(size.width), "height": Int(size.height)]
     }
 
     func next(_ command: [String: Any], touchAge: TimeInterval) throws -> [String: Any] {

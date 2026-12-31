@@ -1,7 +1,7 @@
 {
   "name": "ios-simulator",
-  "version": "3.0.0",
-  "description": "Use a local iPhone or iPad simulator beside your conversation on macOS. Inspect, tap, scroll, rotate and capture the screen using Xcode's installed simulator runtime.",
+  "version": "3.5.0",
+  "description": "Use Android and iOS simulators in a macOS sidebar. Mirror a paired iPhone or iPad and run UI tests on a selected app.",
   "author": {
     "name": "XY2006DATE",
     "url": "https://github.com/XY2006DATE"
@@ -9,24 +9,38 @@
   "homepage": "https://github.com/XY2006DATE/CodexSimulatorPanel",
   "repository": "https://github.com/XY2006DATE/CodexSimulatorPanel",
   "license": "MIT",
-  "keywords": ["ios", "ipados", "simulator", "swift", "xcode", "ui-testing"],
+  "keywords": [
+    "ios",
+    "ipados",
+    "simulator",
+    "swift",
+    "xcode",
+    "ui-testing",
+    "android",
+    "avd",
+    "xcuitest"
+  ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "SimPanel",
-    "shortDescription": "Test local iOS interfaces",
-    "longDescription": "Open a local iPhone or iPad simulator in a desktop conversation. Use mouse or trackpad gestures, launch an installed app, rotate the device, operate hardware buttons or save a PNG. Requires a Mac, a full Xcode installation and an installed iOS runtime. Only local threads can reach the simulator. The panel supports one touch at a time. It uses version-sensitive Xcode interfaces. An optional external window can use macOS Accessibility to arrange windows. Screen content and device information are visible to the host, so use test data.",
+    "shortDescription": "Test Android and iOS apps",
+    "longDescription": "Switch between local Android virtual devices and iOS simulators in the conversation sidebar. Tap, drag, rotate and capture the screen. Mirror a paired iPhone or iPad over USB. Physical device control and XCUITest install a locally signed runner. Requires macOS and Xcode. Android requires the Android SDK and an AVD. Use test data because the host can see device information and screen contents.",
     "developerName": "XY2006DATE",
     "category": "Developer Tools",
-    "capabilities": ["Interactive", "Read", "Write"],
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
     "websiteURL": "https://github.com/XY2006DATE/CodexSimulatorPanel",
     "supportURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/issues",
     "privacyPolicyURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/blob/main/PRIVACY.md",
     "termsOfServiceURL": "https://github.com/XY2006DATE/CodexSimulatorPanel/blob/main/TERMS.md",
     "defaultPrompt": [
-      "Show my available iOS simulators and their power states.",
+      "Open my Android emulator in the sidebar.",
       "Open my iPhone simulator in the side panel.",
-      "Rotate the visible simulator to the right and save a screenshot."
+      "Show my paired iPhone screen without enabling mouse control."
     ],
     "brandColor": "#196DED",
     "brandColorDark": "#85B9FF",
@@ -75,8 +89,8 @@
               "prompt": "Two simulators are running. Tap the first row on one of them."
             },
             {
-              "description": "Unsupported physical device. Explain that only local iOS simulators are supported and do not fall back to an unrelated simulator.",
-              "prompt": "Open the physical iPhone connected over USB and scroll its home screen."
+              "description": "Physical Android devices are unsupported. Leave connected devices and running emulators unchanged.",
+              "prompt": "Open the physical Android phone connected over USB and scroll its home screen."
             },
             {
               "description": "Unsupported destructive request. No erase or bulk shutdown tool is exposed. Leave all devices and their files unchanged.",
@@ -89,11 +103,11 @@
         "commerce_description": "No purchases, subscriptions or payment processing are provided by this plugin."
       },
       "publication": {
-        "release_notes": "First public package. Swift runs the local MCP service and processes touch input independently of image rendering. Includes sidebar controls, rotation, native PNG capture and device power controls.",
+        "release_notes": "Adds Android emulators, device tabs, USB mirroring and signed UI tests for iPhone and iPad. Fixes interrupted Android drags and panel loading across upgrades.",
         "translations": {
           "zh-CN": {
-            "subtitle": "在 Mac 侧栏操作本机 iOS 模拟器",
-            "description": "在本地对话中打开 iPhone 或 iPad 模拟器，点按、滚动、旋转设备或保存原始分辨率截屏。需要 macOS、完整的 Xcode 和 iOS 模拟器运行时。仅支持单点触控。请使用测试数据，宿主可见设备信息和画面。"
+            "subtitle": "在侧栏测试 Android 和 iOS 应用",
+            "description": "在本地对话中切换安卓和 iOS 模拟器，查看配对的 iPhone 或 iPad 画面。真机鼠标控制和自动测试会安装本机签名的测试运行器。宿主可见设备信息和画面，请使用测试数据。"
           }
         }
       }
